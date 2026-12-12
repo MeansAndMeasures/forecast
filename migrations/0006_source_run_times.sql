@@ -1,8 +1,8 @@
 -- Source-health times (reconstruction plan steps 101 to 104).
 --
--- 0005 kept last_ok_at, the last run that returned data. Two more times are
--- needed to tell "the query works and found nothing" from "the query works but
--- the observations are old":
+-- source_runs (0005) keeps last_ok_at, the last run that returned data. Two
+-- more times are needed to tell "the query works and found nothing" from "the
+-- query works but the observations are old":
 --
 --   last_success_at   last run with status ok OR empty: the last time the
 --                     upstream answered at all. (last_ok_at stays as the last
@@ -11,18 +11,25 @@
 --                     for observation and detection sources only. Never moved
 --                     backwards by a later batch of older readings.
 --
--- Additive only. The Worker writes the 0005 columns alone until this runs, so
--- either order of deploy and migration is safe.
+-- They live in a table of their own, keyed like source_runs, because every
+-- migration here must be safe to run twice and SQLite has no
+-- "ADD COLUMN IF NOT EXISTS". Additive only: the Worker skips this table until
+-- it exists, so either order of deploy and migration is safe.
 
-ALTER TABLE source_runs ADD COLUMN last_success_at INTEGER;
-ALTER TABLE source_runs ADD COLUMN last_observed_at INTEGER;
+CREATE TABLE IF NOT EXISTS source_run_times (
+  source           TEXT PRIMARY KEY,
+  last_success_at  INTEGER,            -- epoch ms of the last run with status ok or empty
+  last_observed_at INTEGER             -- epoch ms, newest stated observation time
+);
 
--- Backfill what the existing rows can prove. A row whose last run succeeded
+-- Seed what the existing rows can prove. A row whose last run succeeded
 -- succeeded at ran_at; otherwise the last nonempty run is the latest proof.
-UPDATE source_runs
-   SET last_success_at = CASE WHEN status IN ('ok', 'empty') THEN ran_at ELSE last_ok_at END
- WHERE last_success_at IS NULL;
-
--- last_observed_at is left null: the stored bounds can't tell a stated
+-- last_observed_at starts null: the stored bounds can't tell a stated
 -- observation time from the fetch-time fallback some adapters use, and the
--- next successful tick fills it in.
+-- next successful tick fills it in. OR IGNORE keeps a rerun from touching
+-- rows the Worker has written since.
+INSERT OR IGNORE INTO source_run_times (source, last_success_at, last_observed_at)
+SELECT source,
+       CASE WHEN status IN ('ok', 'empty') THEN ran_at ELSE last_ok_at END,
+       NULL
+  FROM source_runs;

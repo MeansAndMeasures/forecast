@@ -373,16 +373,17 @@ export type SourceRunInput = {
   observed_at?: number | null;
 };
 
-/** True for D1/SQLite errors that mean a column from a later migration is missing. */
-export function isMissingColumnError(err: unknown): boolean {
+/** True for D1/SQLite errors that mean a table from a later migration is missing. */
+export function isMissingTableError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
-  return /no such column|has no column named/i.test(msg);
+  return /no such table/i.test(msg);
 }
 
 /**
- * Upsert one source's outcome for this tick. Writes the 0006 columns when they
- * exist and falls back to the 0005 columns when they don't, so the Worker can
- * be deployed before or after migration 0006.
+ * Upsert one source's outcome for this tick into source_runs (0005), then its
+ * success and observation times into source_run_times (0006). The second write
+ * is skipped while migration 0006 hasn't run, so the Worker can be deployed
+ * before or after it.
  */
 export async function recordSourceRun(db: D1Database, run: SourceRunInput): Promise<void> {
   const okAt = run.status === "ok" ? run.ran_at : null;
@@ -390,32 +391,6 @@ export async function recordSourceRun(db: D1Database, run: SourceRunInput): Prom
   const successAt = run.status === "ok" || run.status === "empty" ? run.ran_at : null;
   const observedAt = run.status === "ok" && typeof run.observed_at === "number" ? run.observed_at : null;
   const error = run.error?.slice(0, 500) ?? null;
-  try {
-    await db
-      .prepare(
-        `INSERT INTO source_runs (source, ran_at, status, record_count, error, last_ok_at, last_error_at, last_success_at, last_observed_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-         ON CONFLICT(source) DO UPDATE SET
-           ran_at = excluded.ran_at,
-           status = excluded.status,
-           record_count = excluded.record_count,
-           error = excluded.error,
-           last_ok_at = COALESCE(excluded.last_ok_at, source_runs.last_ok_at),
-           last_error_at = COALESCE(excluded.last_error_at, source_runs.last_error_at),
-           last_success_at = COALESCE(excluded.last_success_at, source_runs.last_success_at),
-           last_observed_at = CASE
-             WHEN excluded.last_observed_at IS NULL THEN source_runs.last_observed_at
-             WHEN source_runs.last_observed_at IS NULL THEN excluded.last_observed_at
-             WHEN excluded.last_observed_at > source_runs.last_observed_at THEN excluded.last_observed_at
-             ELSE source_runs.last_observed_at
-           END`,
-      )
-      .bind(run.source, run.ran_at, run.status, run.record_count, error, okAt, errAt, successAt, observedAt)
-      .run();
-    return;
-  } catch (err) {
-    if (!isMissingColumnError(err)) throw err;
-  }
   await db
     .prepare(
       `INSERT INTO source_runs (source, ran_at, status, record_count, error, last_ok_at, last_error_at)
@@ -430,15 +405,53 @@ export async function recordSourceRun(db: D1Database, run: SourceRunInput): Prom
     )
     .bind(run.source, run.ran_at, run.status, run.record_count, error, okAt, errAt)
     .run();
+
+  if (successAt === null && observedAt === null) return;
+  try {
+    await db
+      .prepare(
+        `INSERT INTO source_run_times (source, last_success_at, last_observed_at)
+         VALUES (?1, ?2, ?3)
+         ON CONFLICT(source) DO UPDATE SET
+           last_success_at = COALESCE(excluded.last_success_at, source_run_times.last_success_at),
+           last_observed_at = CASE
+             WHEN excluded.last_observed_at IS NULL THEN source_run_times.last_observed_at
+             WHEN source_run_times.last_observed_at IS NULL THEN excluded.last_observed_at
+             WHEN excluded.last_observed_at > source_run_times.last_observed_at THEN excluded.last_observed_at
+             ELSE source_run_times.last_observed_at
+           END`,
+      )
+      .bind(run.source, successAt, observedAt)
+      .run();
+  } catch (err) {
+    if (!isMissingTableError(err)) throw err;
+  }
 }
 
-/** Every source_runs row, with the 0006 columns as null when the migration hasn't run. */
+type SourceRunRow = Omit<SourceRun, "last_success_at" | "last_observed_at"> &
+  Partial<Pick<SourceRun, "last_success_at" | "last_observed_at">>;
+
+/** Every source_runs row, with the 0006 times as null when the migration hasn't run. */
 export async function listSourceRuns(db: D1Database): Promise<SourceRun[]> {
-  const res = await db.prepare(`SELECT * FROM source_runs ORDER BY source`).all<Partial<SourceRun>>();
-  return (res.results ?? []).map((r) => ({
-    source: r.source as string,
-    ran_at: r.ran_at as number,
-    status: r.status as SourceRunStatus,
+  let rows: SourceRunRow[];
+  try {
+    const res = await db
+      .prepare(
+        `SELECT r.*, t.last_success_at, t.last_observed_at
+           FROM source_runs r LEFT JOIN source_run_times t ON t.source = r.source
+          ORDER BY r.source`,
+      )
+      .all<SourceRunRow>();
+    rows = res.results ?? [];
+  } catch (err) {
+    if (!isMissingTableError(err) || /source_runs/.test(String(err))) throw err;
+    const res = await db.prepare(`SELECT * FROM source_runs ORDER BY source`).all<SourceRunRow>();
+    rows = res.results ?? [];
+  }
+  return rows.map((r) => ({
+    source: r.source,
+    ran_at: r.ran_at,
+    status: r.status,
     record_count: r.record_count ?? 0,
     error: r.error ?? null,
     last_ok_at: r.last_ok_at ?? null,

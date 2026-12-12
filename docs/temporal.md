@@ -85,7 +85,7 @@ The AirNow example from the plan, a retrieval at 15:09 holding an 08:00 reading,
 
 ## Source health [100 to 107]
 
-The four run outcomes from PR #15 are unchanged: `ok` (data), `empty` (answered, nothing in it), `disabled` (no credentials) and `error` [100]. Migration 0006 adds two times to `source_runs`:
+The four run outcomes from PR #15 are unchanged: `ok` (data), `empty` (answered, nothing in it), `disabled` (no credentials) and `error` [100]. Migration 0006 adds two times per source in a new table, `source_run_times`, keyed like `source_runs`. It is a table of its own because every migration here must be safe to run twice, and SQLite can't add a column only if it's missing. `/sources/status` joins the two.
 
 | Column | Meaning | Step |
 |---|---|---|
@@ -93,7 +93,7 @@ The four run outcomes from PR #15 are unchanged: `ok` (data), `empty` (answered,
 | `last_success_at` (0006) | last run that was `ok` or `empty`: the last time the query worked | 101, 102 |
 | `last_observed_at` (0006) | newest observation time upstream stated, epoch ms, observation and detection sources only; never moves backwards | 104 |
 
-The migration backfills `last_success_at` from what each row proves and leaves `last_observed_at` null until the next successful tick, because stored bounds can't tell a stated time from a fetch-time fallback. The Worker writes the 0005 columns alone until 0006 is applied, so deploy and migration can go in either order.
+The migration seeds `last_success_at` from what each `source_runs` row proves and leaves `last_observed_at` null until the next successful tick, because stored bounds can't tell a stated time from a fetch-time fallback. A rerun leaves rows the Worker has written since. Until 0006 is applied the Worker skips the new table, so deploy and migration can go in either order.
 
 `assessSourceHealth` adds the expected cadence [105] and a source-level availability [106]:
 

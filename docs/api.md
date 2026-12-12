@@ -55,7 +55,7 @@ Liveness probe. Returns `{ "ok": true }` when the surface is reachable. The endp
 
 ## `GET /sources/status`
 
-Worker only. The last outcome of every polled source, from `source_runs`, with its assessed health. For operators and the technical reference; the public page does not read it.
+Worker only. The last outcome of every polled source, from `source_runs` and `source_run_times`, with its assessed health. For operators and the technical reference; the public page does not read it.
 
 **`200`**
 
@@ -99,7 +99,7 @@ Worker only. The last outcome of every polled source, from `source_runs`, with i
 | `health.coverage` | `observed`, `none_found` (a valid zero) or `not_monitored` (missing data) |
 | `health.qualifications` | codes, not wording; see `docs/temporal.md` |
 
-Before migration 0006 the two new columns are absent from the row and `null` in `health`. See `docs/temporal.md` for the rules.
+Before migration 0006 the two times are `null`. See `docs/temporal.md` for the rules.
 
 **`503`** — `{ "error": "source_runs_unavailable" }` until migration `0005_source_runs.sql` is applied.
 

@@ -104,12 +104,15 @@ test("GET /sources/status lists every registered source, never_run until a tick 
   assert.equal(typeof body.generated_at, "number");
 });
 
+const RUN_WITH_TIMES = `SELECT r.*, t.last_success_at, t.last_observed_at
+  FROM source_runs r LEFT JOIN source_run_times t ON t.source = r.source WHERE r.source = ?`;
+
 test("recordSourceRun keeps the last successful query apart from the last nonempty one (0006)", async () => {
   const db = fakeD1();
   await recordSourceRun(db, { source: "FIRMS", ran_at: 1000, status: "ok", record_count: 2, observed_at: 900 });
   await recordSourceRun(db, { source: "FIRMS", ran_at: 2000, status: "empty", record_count: 0 });
   await recordSourceRun(db, { source: "FIRMS", ran_at: 3000, status: "error", record_count: 0, error: "boom" });
-  const row = db.sqlite.prepare("SELECT * FROM source_runs WHERE source = 'FIRMS'").get() as any;
+  const row = db.sqlite.prepare(RUN_WITH_TIMES).get("FIRMS") as any;
   assert.equal(row.status, "error");
   assert.equal(row.last_ok_at, 1000);
   assert.equal(row.last_success_at, 2000);
@@ -122,7 +125,7 @@ test("recordSourceRun never moves the last observation time backwards", async ()
   await recordSourceRun(db, { source: "METAR", ran_at: 1000, status: "ok", record_count: 1, observed_at: 800 });
   await recordSourceRun(db, { source: "METAR", ran_at: 2000, status: "ok", record_count: 1, observed_at: 700 });
   await recordSourceRun(db, { source: "METAR", ran_at: 3000, status: "ok", record_count: 1, observed_at: null });
-  const row = db.sqlite.prepare("SELECT last_observed_at FROM source_runs WHERE source = 'METAR'").get() as any;
+  const row = db.sqlite.prepare(RUN_WITH_TIMES).get("METAR") as any;
   assert.equal(row.last_observed_at, 800);
 });
 
@@ -138,7 +141,7 @@ test("before migration 0006 the Worker still records runs and serves status", as
   assert.equal(metar.health.last_success_at, 1000);
 });
 
-test("migration 0006 adds the columns and backfills what existing rows prove", async () => {
+test("migration 0006 seeds the times that existing rows prove", async () => {
   const db = fakeD1({ upTo: "0005_source_runs.sql" });
   await recordSourceRun(db, { source: "METAR", ran_at: 1000, status: "ok", record_count: 6 });
   await recordSourceRun(db, { source: "FIRMS", ran_at: 1000, status: "empty", record_count: 0 });
@@ -147,13 +150,22 @@ test("migration 0006 adds the columns and backfills what existing rows prove", a
   await recordSourceRun(db, { source: "NLDN", ran_at: 1000, status: "disabled", record_count: 0 });
   db.sqlite.exec(readFileSync(join(MIGRATIONS_DIR, "0006_source_run_times.sql"), "utf8"));
   const rows = Object.fromEntries(
-    (db.sqlite.prepare("SELECT source, last_success_at, last_observed_at FROM source_runs").all() as any[]).map((r) => [r.source, r]),
+    (db.sqlite.prepare("SELECT source, last_success_at, last_observed_at FROM source_run_times").all() as any[]).map((r) => [r.source, r]),
   );
   assert.equal(rows.METAR.last_success_at, 1000);
   assert.equal(rows.FIRMS.last_success_at, 1000);
   assert.equal(rows.AIRNOW.last_success_at, 500);
   assert.equal(rows.NLDN.last_success_at, null);
   for (const r of Object.values(rows) as any[]) assert.equal(r.last_observed_at, null);
+});
+
+test("rerunning migration 0006 leaves times the Worker has written since", async () => {
+  const db = fakeD1();
+  await recordSourceRun(db, { source: "METAR", ran_at: 5000, status: "ok", record_count: 6, observed_at: 4000 });
+  db.sqlite.exec(readFileSync(join(MIGRATIONS_DIR, "0006_source_run_times.sql"), "utf8"));
+  const row = db.sqlite.prepare(RUN_WITH_TIMES).get("METAR") as any;
+  assert.equal(row.last_success_at, 5000);
+  assert.equal(row.last_observed_at, 4000);
 });
 
 test("GET /sources/status is 503 before migration 0005", async () => {

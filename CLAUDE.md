@@ -24,6 +24,9 @@ src/
     nws_alerts.ts      NWS active alerts for the point
     notam.ts           NOTAM polled from the FAA NMS API (env-gated, OAuth client)
   notam-schema.ts      Canonical NOTAM Zod schema (NMS source, Worker ingest, relay)
+  temporal.ts          time contract: observed/retrieved/effective/expiry stamps, ages, availability
+  source_policy.ts     per-source and per-metric freshness policy; upstream timestamps per record
+  source_health.ts     source health and coverage (valid zero vs missing data) from source_runs
   store.ts             better-sqlite3 store (Node only)
   collate.ts           cross-source collation (Node)
   latents.ts           derived signals from a collation
@@ -43,6 +46,7 @@ migrations/
   0003_places.sql      places (static registry) + place_signals (crowd-cast, foot_traffic seam)
   0004_rollup.sql      place_signals_hourly rollup + maintenance_state
   0005_source_runs.sql last outcome per source (ok/empty/disabled/error), served at /sources/status
+  0006_source_run_times.sql  source_runs gains last_success_at and last_observed_at
 scripts/
   regenerate-places.mjs  OSM parks + NLCD canopy/impervious + HOLC grade (free, keyless)
   holc-canopy-audit.mjs  NEIGHBORHOOD canopy per HOLC polygon — where the redlining signal lives
@@ -52,6 +56,7 @@ relay/
 docs/
   baseline.md          the build-out baseline: what runs, what's stored, what's missing (plan steps 1-44)
   presentation.md      public presentation tiers and the interpretation layer (plan steps 61-78)
+  temporal.md          temporal and source-health contracts (plan steps 79-114)
 test/
   helpers/d1.ts        in-memory D1 stand-in over better-sqlite3, schema from migrations/
   worker.test.ts       Worker route contracts + one runTick with stubbed upstreams
@@ -61,6 +66,8 @@ test/
   server.test.ts       node:test
   latents.test.ts      node:test
   sources.test.ts      METAR bbox, AirNow parsing, NEXRAD newest volume, NMS mapping + auth
+  temporal.test.ts     time contract, per-source timestamps, the step-99 AirNow case
+  source_health.test.ts  source health, coverage, policy coverage of every source
 wrangler.toml          Worker + D1 bindings + 5-min cron + meansandmeasures.com route
 ```
 
@@ -134,7 +141,7 @@ One tick = invoke every source in the registry in parallel (`Promise.allSettled`
 2. Is skipped if `isEnabled(ctx)` returns false (missing env/credentials).
 3. Fetches, validates against its Zod schema, and appends one row to `snapshots`. An empty observation array is **NOT** persisted.
 
-The Worker then upserts each source's outcome into `source_runs` (best-effort; missing table before migration 0005 is logged, not fatal), served at `GET /sources/status`.
+The Worker then upserts each source's outcome into `source_runs` (best-effort; missing table before migration 0005 is logged, not fatal), served at `GET /sources/status` with each source's assessed health. From migration 0006 it also records the last successful run and the newest observation time the upstream stated; before 0006 it writes the 0005 columns only. See `docs/temporal.md`.
 
 After ingestion, `collate()` reads the latest snapshot per registered source, drops any older than `COLLATION_MAX_AGE_MS`, and writes one collation row if at least one fresh source exists. `deriveLatents(c)` then produces zero or more `latents` rows from the collation.
 

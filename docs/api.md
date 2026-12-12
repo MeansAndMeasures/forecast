@@ -55,21 +55,51 @@ Liveness probe. Returns `{ "ok": true }` when the surface is reachable. The endp
 
 ## `GET /sources/status`
 
-Worker only. The last outcome of every polled source, from `source_runs`.
+Worker only. The last outcome of every polled source, from `source_runs`, with its assessed health. For operators and the technical reference; the public page does not read it.
 
 **`200`**
 
 ```json
 {
+  "generated_at": 1795731260000,
   "sources": [
-    { "source": "METAR", "ran_at": 1795731200000, "status": "ok", "record_count": 9, "error": null, "last_ok_at": 1795731200000, "last_error_at": null },
-    { "source": "FIRMS", "ran_at": 1795731200000, "status": "empty", "record_count": 0, "error": null, "last_ok_at": null, "last_error_at": null },
-    { "source": "NLDN", "status": "never_run" }
+    {
+      "source": "METAR", "ran_at": 1795731200000, "status": "ok", "record_count": 9, "error": null,
+      "last_ok_at": 1795731200000, "last_error_at": null,
+      "last_success_at": 1795731200000, "last_observed_at": 1795729980000,
+      "health": {
+        "source": "METAR", "outcome": "ok", "availability": "current", "coverage": "observed",
+        "last_run_at": 1795731200000, "last_success_at": 1795731200000, "last_nonempty_at": 1795731200000,
+        "last_observed_at": 1795729980000, "last_error_at": null,
+        "expected_publish_cadence_ms": 3600000, "retrieval_cadence_ms": 300000,
+        "qualifications": ["airport_stations_only"]
+      }
+    },
+    {
+      "source": "NLDN", "status": "never_run",
+      "health": {
+        "source": "NLDN", "outcome": "never_run", "availability": "never_run", "coverage": "not_monitored",
+        "last_run_at": null, "last_success_at": null, "last_nonempty_at": null, "last_observed_at": null, "last_error_at": null,
+        "expected_publish_cadence_ms": null, "retrieval_cadence_ms": 300000,
+        "qualifications": ["network_detection_efficiency"]
+      }
+    }
   ]
 }
 ```
 
 `status` is `ok`, `empty`, `disabled` or `error`; `never_run` means no tick has recorded the source yet.
+
+| Field | Meaning |
+|---|---|
+| `last_ok_at` | last nonempty retrieval |
+| `last_success_at` | last run that was `ok` or `empty` (migration 0006) |
+| `last_observed_at` | newest observation time the upstream stated, epoch ms, observation and detection sources only (migration 0006) |
+| `health.availability` | `current`, `lagging`, `failing`, `disabled` or `never_run` |
+| `health.coverage` | `observed`, `none_found` (a valid zero) or `not_monitored` (missing data) |
+| `health.qualifications` | codes, not wording; see `docs/temporal.md` |
+
+Before migration 0006 the two new columns are absent from the row and `null` in `health`. See `docs/temporal.md` for the rules.
 
 **`503`** — `{ "error": "source_runs_unavailable" }` until migration `0005_source_runs.sql` is applied.
 

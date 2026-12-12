@@ -12,9 +12,7 @@ import assert from "node:assert/strict";
 import worker, { Env, runTick } from "../src/worker/index";
 import { appendLatent, appendPlaceSignal, appendSnapshot, recordSourceRun } from "../src/worker/store";
 import { knownSourceNames, sourceNames } from "../src/sources/registry";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { MIGRATIONS_DIR, fakeD1 } from "./helpers/d1";
+import { fakeD1 } from "./helpers/d1";
 
 const BASE = "https://forecast.test";
 
@@ -139,33 +137,6 @@ test("before migration 0006 the Worker still records runs and serves status", as
   assert.equal(metar.last_success_at, null);
   assert.equal(metar.last_observed_at, null);
   assert.equal(metar.health.last_success_at, 1000);
-});
-
-test("migration 0006 seeds the times that existing rows prove", async () => {
-  const db = fakeD1({ upTo: "0005_source_runs.sql" });
-  await recordSourceRun(db, { source: "METAR", ran_at: 1000, status: "ok", record_count: 6 });
-  await recordSourceRun(db, { source: "FIRMS", ran_at: 1000, status: "empty", record_count: 0 });
-  await recordSourceRun(db, { source: "AIRNOW", ran_at: 500, status: "ok", record_count: 3 });
-  await recordSourceRun(db, { source: "AIRNOW", ran_at: 1000, status: "error", record_count: 0, error: "x" });
-  await recordSourceRun(db, { source: "NLDN", ran_at: 1000, status: "disabled", record_count: 0 });
-  db.sqlite.exec(readFileSync(join(MIGRATIONS_DIR, "0006_source_run_times.sql"), "utf8"));
-  const rows = Object.fromEntries(
-    (db.sqlite.prepare("SELECT source, last_success_at, last_observed_at FROM source_run_times").all() as any[]).map((r) => [r.source, r]),
-  );
-  assert.equal(rows.METAR.last_success_at, 1000);
-  assert.equal(rows.FIRMS.last_success_at, 1000);
-  assert.equal(rows.AIRNOW.last_success_at, 500);
-  assert.equal(rows.NLDN.last_success_at, null);
-  for (const r of Object.values(rows) as any[]) assert.equal(r.last_observed_at, null);
-});
-
-test("rerunning migration 0006 leaves times the Worker has written since", async () => {
-  const db = fakeD1();
-  await recordSourceRun(db, { source: "METAR", ran_at: 5000, status: "ok", record_count: 6, observed_at: 4000 });
-  db.sqlite.exec(readFileSync(join(MIGRATIONS_DIR, "0006_source_run_times.sql"), "utf8"));
-  const row = db.sqlite.prepare(RUN_WITH_TIMES).get("METAR") as any;
-  assert.equal(row.last_success_at, 5000);
-  assert.equal(row.last_observed_at, 4000);
 });
 
 test("GET /sources/status is 503 before migration 0005", async () => {

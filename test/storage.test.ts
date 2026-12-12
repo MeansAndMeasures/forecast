@@ -88,3 +88,35 @@ test("the Worker keeps its five-minute cron, its D1 binding and its public route
   assert.match(toml, /database_id\s*=\s*"f38eae1e-efe7-41d3-980a-aeb73480a76a"/);
   assert.match(toml, /pattern\s*=\s*"forecast\.meansandmeasures\.com\/\*"/);
 });
+
+test("migration 0006 seeds source_run_times with what existing source_runs rows prove", () => {
+  const db = new Database(":memory:");
+  applyMigrations(db, "0005_source_runs.sql");
+  const insert = db.prepare(
+    "INSERT INTO source_runs (source, ran_at, status, record_count, last_ok_at) VALUES (?, ?, ?, 0, ?)",
+  );
+  insert.run("METAR", 1000, "ok", 1000);
+  insert.run("FIRMS", 1000, "empty", null);
+  insert.run("AIRNOW", 1000, "error", 500);
+  insert.run("NLDN", 1000, "disabled", null);
+  db.exec(readFileSync(join(MIGRATIONS_DIR, "0006_source_run_times.sql"), "utf8"));
+  const rows = Object.fromEntries(
+    (db.prepare("SELECT source, last_success_at, last_observed_at FROM source_run_times").all() as any[]).map((r) => [r.source, r]),
+  );
+  assert.equal(rows.METAR.last_success_at, 1000);
+  assert.equal(rows.FIRMS.last_success_at, 1000);
+  assert.equal(rows.AIRNOW.last_success_at, 500);
+  assert.equal(rows.NLDN.last_success_at, null);
+  for (const r of Object.values(rows) as any[]) assert.equal(r.last_observed_at, null);
+});
+
+test("rerunning migration 0006 leaves times written since", () => {
+  const db = new Database(":memory:");
+  applyMigrations(db);
+  db.prepare("INSERT INTO source_runs (source, ran_at, status, record_count, last_ok_at) VALUES ('METAR', 5000, 'ok', 6, 5000)").run();
+  db.prepare("INSERT INTO source_run_times (source, last_success_at, last_observed_at) VALUES ('METAR', 5000, 4000)").run();
+  db.exec(readFileSync(join(MIGRATIONS_DIR, "0006_source_run_times.sql"), "utf8"));
+  const row = db.prepare("SELECT last_success_at, last_observed_at FROM source_run_times WHERE source = 'METAR'").get() as any;
+  assert.equal(row.last_success_at, 5000);
+  assert.equal(row.last_observed_at, 4000);
+});

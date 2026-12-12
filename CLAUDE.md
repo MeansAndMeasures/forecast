@@ -43,6 +43,7 @@ migrations/
   0003_places.sql      places (static registry) + place_signals (crowd-cast, foot_traffic seam)
   0004_rollup.sql      place_signals_hourly rollup + maintenance_state
   0005_source_runs.sql last outcome per source (ok/empty/disabled/error), served at /sources/status
+  0006_source_run_times.sql  source_run_times: last_success_at and last_observed_at per source
 scripts/
   regenerate-places.mjs  OSM parks + NLCD canopy/impervious + HOLC grade (free, keyless)
   holc-canopy-audit.mjs  NEIGHBORHOOD canopy per HOLC polygon — where the redlining signal lives

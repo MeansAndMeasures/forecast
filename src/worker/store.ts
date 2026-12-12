@@ -357,15 +357,65 @@ export type SourceRun = {
   error: string | null;
   last_ok_at: number | null;
   last_error_at: number | null;
+  /** Migration 0006: last ok-or-empty run. Null before it. */
+  last_success_at: number | null;
+  /** Migration 0006: newest stated observation time, epoch ms. Null before it. */
+  last_observed_at: number | null;
 };
 
-/** Upsert one source's outcome for this tick (migration 0005). */
-export async function recordSourceRun(
-  db: D1Database,
-  run: { source: string; ran_at: number; status: SourceRunStatus; record_count: number; error?: string },
-): Promise<void> {
+export type SourceRunInput = {
+  source: string;
+  ran_at: number;
+  status: SourceRunStatus;
+  record_count: number;
+  error?: string;
+  /** Newest observation time the batch stated, epoch ms; omit when it stated none. */
+  observed_at?: number | null;
+};
+
+/** True for D1/SQLite errors that mean a column from a later migration is missing. */
+export function isMissingColumnError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /no such column|has no column named/i.test(msg);
+}
+
+/**
+ * Upsert one source's outcome for this tick. Writes the 0006 columns when they
+ * exist and falls back to the 0005 columns when they don't, so the Worker can
+ * be deployed before or after migration 0006.
+ */
+export async function recordSourceRun(db: D1Database, run: SourceRunInput): Promise<void> {
   const okAt = run.status === "ok" ? run.ran_at : null;
   const errAt = run.status === "error" ? run.ran_at : null;
+  const successAt = run.status === "ok" || run.status === "empty" ? run.ran_at : null;
+  const observedAt = run.status === "ok" && typeof run.observed_at === "number" ? run.observed_at : null;
+  const error = run.error?.slice(0, 500) ?? null;
+  try {
+    await db
+      .prepare(
+        `INSERT INTO source_runs (source, ran_at, status, record_count, error, last_ok_at, last_error_at, last_success_at, last_observed_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+         ON CONFLICT(source) DO UPDATE SET
+           ran_at = excluded.ran_at,
+           status = excluded.status,
+           record_count = excluded.record_count,
+           error = excluded.error,
+           last_ok_at = COALESCE(excluded.last_ok_at, source_runs.last_ok_at),
+           last_error_at = COALESCE(excluded.last_error_at, source_runs.last_error_at),
+           last_success_at = COALESCE(excluded.last_success_at, source_runs.last_success_at),
+           last_observed_at = CASE
+             WHEN excluded.last_observed_at IS NULL THEN source_runs.last_observed_at
+             WHEN source_runs.last_observed_at IS NULL THEN excluded.last_observed_at
+             WHEN excluded.last_observed_at > source_runs.last_observed_at THEN excluded.last_observed_at
+             ELSE source_runs.last_observed_at
+           END`,
+      )
+      .bind(run.source, run.ran_at, run.status, run.record_count, error, okAt, errAt, successAt, observedAt)
+      .run();
+    return;
+  } catch (err) {
+    if (!isMissingColumnError(err)) throw err;
+  }
   await db
     .prepare(
       `INSERT INTO source_runs (source, ran_at, status, record_count, error, last_ok_at, last_error_at)
@@ -378,16 +428,22 @@ export async function recordSourceRun(
          last_ok_at = COALESCE(excluded.last_ok_at, source_runs.last_ok_at),
          last_error_at = COALESCE(excluded.last_error_at, source_runs.last_error_at)`,
     )
-    .bind(run.source, run.ran_at, run.status, run.record_count, run.error?.slice(0, 500) ?? null, okAt, errAt)
+    .bind(run.source, run.ran_at, run.status, run.record_count, error, okAt, errAt)
     .run();
 }
 
+/** Every source_runs row, with the 0006 columns as null when the migration hasn't run. */
 export async function listSourceRuns(db: D1Database): Promise<SourceRun[]> {
-  const res = await db
-    .prepare(
-      `SELECT source, ran_at, status, record_count, error, last_ok_at, last_error_at
-       FROM source_runs ORDER BY source`,
-    )
-    .all<SourceRun>();
-  return res.results ?? [];
+  const res = await db.prepare(`SELECT * FROM source_runs ORDER BY source`).all<Partial<SourceRun>>();
+  return (res.results ?? []).map((r) => ({
+    source: r.source as string,
+    ran_at: r.ran_at as number,
+    status: r.status as SourceRunStatus,
+    record_count: r.record_count ?? 0,
+    error: r.error ?? null,
+    last_ok_at: r.last_ok_at ?? null,
+    last_error_at: r.last_error_at ?? null,
+    last_success_at: r.last_success_at ?? null,
+    last_observed_at: r.last_observed_at ?? null,
+  }));
 }

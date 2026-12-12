@@ -12,7 +12,9 @@ import assert from "node:assert/strict";
 import worker, { Env, runTick } from "../src/worker/index";
 import { appendLatent, appendPlaceSignal, appendSnapshot, recordSourceRun } from "../src/worker/store";
 import { knownSourceNames, sourceNames } from "../src/sources/registry";
-import { fakeD1 } from "./helpers/d1";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { MIGRATIONS_DIR, fakeD1 } from "./helpers/d1";
 
 const BASE = "https://forecast.test";
 
@@ -95,7 +97,63 @@ test("GET /sources/status lists every registered source, never_run until a tick 
   assert.equal(metar.status, "ok");
   assert.equal(metar.record_count, 6);
   assert.equal(metar.last_ok_at, 1000);
-  assert.deepEqual(body.sources.find((s: any) => s.source === "FIRMS"), { source: "FIRMS", status: "never_run" });
+  const firms = body.sources.find((s: any) => s.source === "FIRMS");
+  assert.equal(firms.status, "never_run");
+  assert.equal(firms.health.availability, "never_run");
+  assert.equal(firms.health.coverage, "not_monitored");
+  assert.equal(typeof body.generated_at, "number");
+});
+
+test("recordSourceRun keeps the last successful query apart from the last nonempty one (0006)", async () => {
+  const db = fakeD1();
+  await recordSourceRun(db, { source: "FIRMS", ran_at: 1000, status: "ok", record_count: 2, observed_at: 900 });
+  await recordSourceRun(db, { source: "FIRMS", ran_at: 2000, status: "empty", record_count: 0 });
+  await recordSourceRun(db, { source: "FIRMS", ran_at: 3000, status: "error", record_count: 0, error: "boom" });
+  const row = db.sqlite.prepare("SELECT * FROM source_runs WHERE source = 'FIRMS'").get() as any;
+  assert.equal(row.status, "error");
+  assert.equal(row.last_ok_at, 1000);
+  assert.equal(row.last_success_at, 2000);
+  assert.equal(row.last_error_at, 3000);
+  assert.equal(row.last_observed_at, 900);
+});
+
+test("recordSourceRun never moves the last observation time backwards", async () => {
+  const db = fakeD1();
+  await recordSourceRun(db, { source: "METAR", ran_at: 1000, status: "ok", record_count: 1, observed_at: 800 });
+  await recordSourceRun(db, { source: "METAR", ran_at: 2000, status: "ok", record_count: 1, observed_at: 700 });
+  await recordSourceRun(db, { source: "METAR", ran_at: 3000, status: "ok", record_count: 1, observed_at: null });
+  const row = db.sqlite.prepare("SELECT last_observed_at FROM source_runs WHERE source = 'METAR'").get() as any;
+  assert.equal(row.last_observed_at, 800);
+});
+
+test("before migration 0006 the Worker still records runs and serves status", async () => {
+  const db = fakeD1({ upTo: "0005_source_runs.sql" });
+  await recordSourceRun(db, { source: "METAR", ran_at: 1000, status: "ok", record_count: 6, observed_at: 900 });
+  const { res, body } = await get(envWith(db), "/sources/status");
+  assert.equal(res.status, 200);
+  const metar = body.sources.find((s: any) => s.source === "METAR");
+  assert.equal(metar.last_ok_at, 1000);
+  assert.equal(metar.last_success_at, null);
+  assert.equal(metar.last_observed_at, null);
+  assert.equal(metar.health.last_success_at, 1000);
+});
+
+test("migration 0006 adds the columns and backfills what existing rows prove", async () => {
+  const db = fakeD1({ upTo: "0005_source_runs.sql" });
+  await recordSourceRun(db, { source: "METAR", ran_at: 1000, status: "ok", record_count: 6 });
+  await recordSourceRun(db, { source: "FIRMS", ran_at: 1000, status: "empty", record_count: 0 });
+  await recordSourceRun(db, { source: "AIRNOW", ran_at: 500, status: "ok", record_count: 3 });
+  await recordSourceRun(db, { source: "AIRNOW", ran_at: 1000, status: "error", record_count: 0, error: "x" });
+  await recordSourceRun(db, { source: "NLDN", ran_at: 1000, status: "disabled", record_count: 0 });
+  db.sqlite.exec(readFileSync(join(MIGRATIONS_DIR, "0006_source_run_times.sql"), "utf8"));
+  const rows = Object.fromEntries(
+    (db.sqlite.prepare("SELECT source, last_success_at, last_observed_at FROM source_runs").all() as any[]).map((r) => [r.source, r]),
+  );
+  assert.equal(rows.METAR.last_success_at, 1000);
+  assert.equal(rows.FIRMS.last_success_at, 1000);
+  assert.equal(rows.AIRNOW.last_success_at, 500);
+  assert.equal(rows.NLDN.last_success_at, null);
+  for (const r of Object.values(rows) as any[]) assert.equal(r.last_observed_at, null);
 });
 
 test("GET /sources/status is 503 before migration 0005", async () => {
@@ -302,6 +360,10 @@ test("runTick records each source's outcome, writes the crowd-cast and collates"
   const { body } = await get(env, "/sources/status");
   const status = Object.fromEntries(body.sources.map((s: any) => [s.source, s.status]));
   assert.equal(status.METAR, "ok");
+  const metarRun = body.sources.find((s: any) => s.source === "METAR");
+  assert.equal(metarRun.last_observed_at, 1795737600 * 1000);
+  assert.ok(metarRun.last_success_at > 0);
+  assert.equal(body.sources.find((s: any) => s.source === "NWS_ALERTS").health.coverage, "none_found");
   assert.equal(status.NWS_ALERTS, "empty");
   for (const s of ["AIRNOW", "FIRMS", "HRRR_SMOKE", "NEXRAD", "NLDN", "EVENTS", "NOTAM"]) {
     assert.equal(status[s], "disabled", s);

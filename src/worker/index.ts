@@ -26,6 +26,8 @@ import { NotamIngestRequestSchema, epochSeconds as notamEpoch } from "../notam-s
 import { renderFrontendHtml } from "../frontend";
 import { buildTransientField, KC_DEFAULTS, parseFieldLocation } from "../field";
 import { activeHeatAlert } from "../sources/nws_alerts";
+import { latestStatedObservation } from "../source_policy";
+import { assessSourceHealth } from "../source_health";
 
 export interface Env {
   DB: D1Database;
@@ -240,7 +242,7 @@ function buildContext(env: Env): SourceContext {
   };
 }
 
-type SourceOutcome = { name: string; status: SourceRunStatus; count: number; error?: string };
+type SourceOutcome = { name: string; status: SourceRunStatus; count: number; error?: string; observedAt?: number | null };
 
 async function runSource(db: D1Database, src: AnySource, ctx: SourceContext, now: number): Promise<SourceOutcome> {
   if (!src.isEnabled(ctx)) return { name: src.name, status: "disabled", count: 0 };
@@ -256,7 +258,7 @@ async function runSource(db: D1Database, src: AnySource, ctx: SourceContext, now
       data,
     };
     await appendSnapshot(db, snap);
-    return { name: src.name, status: "ok", count: data.length };
+    return { name: src.name, status: "ok", count: data.length, observedAt: latestStatedObservation(src.name, data, now) };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return { name: src.name, status: "error", count: 0, error: msg };
@@ -276,7 +278,14 @@ export async function runTick(env: Env): Promise<void> {
   // migration 0005 is applied the table is missing, and the tick goes on.
   try {
     for (const o of outcomes) {
-      await recordSourceRun(env.DB, { source: o.name, ran_at: now, status: o.status, record_count: o.count, error: o.error });
+      await recordSourceRun(env.DB, {
+        source: o.name,
+        ran_at: now,
+        status: o.status,
+        record_count: o.count,
+        error: o.error,
+        observed_at: o.observedAt,
+      });
     }
   } catch (err) {
     console.log(`source_runs: ${err instanceof Error ? err.message : String(err)}`);
@@ -388,8 +397,15 @@ export default {
       try {
         const runs = await listSourceRuns(env.DB);
         const byName = new Map(runs.map((r) => [r.source, r]));
+        const now = Date.now();
+        // Reference metadata for operators and the technical reference view;
+        // the public page does not read this route (step 114).
         return json({
-          sources: registry.map((src) => byName.get(src.name) ?? { source: src.name, status: "never_run" }),
+          generated_at: now,
+          sources: registry.map((src) => {
+            const run = byName.get(src.name);
+            return { ...(run ?? { source: src.name, status: "never_run" }), health: assessSourceHealth(src.name, run, now) };
+          }),
         });
       } catch {
         return json({ error: "source_runs_unavailable", hint: "apply migration 0005_source_runs.sql" }, 503);

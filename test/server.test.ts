@@ -44,13 +44,13 @@ test("GET / returns dashboard HTML for browsers", async () => {
   assert.match(body, /Kansas City right now/);
   assert.match(body, /href="\/crowdcast"/);
   assert.match(body, /Open Park Crowd-Cast/);
-  assert.match(body, /relative forecast, not a headcount/);
+  assert.match(body, /Parks from busiest to quietest/);
   assert.match(body, /Where the readings came from/);
   assert.match(body, /KC help/);
   assert.match(body, /Heat warning: get somewhere cooler/);
   assert.match(body, /meansandmeasures\.com\/kc\/housing/);
   assert.match(body, /Choose a Forecast pathway/);
-  assert.match(body, /Raw data access/);
+  assert.match(body, /Raw data/);
   assert.match(body, /Provider \/ methodology/);
 });
 

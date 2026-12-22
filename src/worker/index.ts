@@ -28,6 +28,7 @@ import { buildTransientField, KC_DEFAULTS, parseFieldLocation } from "../field";
 import { activeHeatAlert } from "../sources/nws_alerts";
 import { latestStatedObservation } from "../source_policy";
 import { assessSourceHealth } from "../source_health";
+import { isDue, storedReader } from "./context";
 
 export interface Env {
   DB: D1Database;
@@ -239,6 +240,7 @@ function buildContext(env: Env): SourceContext {
     lon: Number(env.USER_LON ?? -94.5786),
     radiusMiles: Number(env.RADIUS_MILES ?? 30),
     env: env as unknown as Record<string, string | undefined>,
+    scope: "area",
   };
 }
 
@@ -257,7 +259,9 @@ async function runSource(db: D1Database, src: AnySource, ctx: SourceContext, now
       observed_at_max: max,
       data,
     };
-    await appendSnapshot(db, snap);
+    // A slow feed often repeats itself; its last snapshot already says this.
+    const last = src.context ? await latestSnapshot(db, src.name) : null;
+    if (!last || JSON.stringify(last.data) !== JSON.stringify(data)) await appendSnapshot(db, snap);
     return { name: src.name, status: "ok", count: data.length, observedAt: latestStatedObservation(src.name, data, now) };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -269,7 +273,10 @@ export async function runTick(env: Env): Promise<void> {
   const ctx = buildContext(env);
   const now = Date.now();
 
-  const outcomes = await Promise.all(registry.map((src) => runSource(env.DB, src, ctx, now)));
+  // Context sources keep their own pace; everything else is asked every tick.
+  const runs = await listSourceRuns(env.DB).catch(() => []);
+  const due = registry.filter((src) => isDue(src, runs.find((r) => r.source === src.name), now));
+  const outcomes = await Promise.all(due.map((src) => runSource(env.DB, src, ctx, now)));
   for (const o of outcomes) {
     console.log(`${o.name}: ${o.status === "error" ? `error ${o.error}` : o.status === "ok" ? o.count : o.status}`);
   }
@@ -420,7 +427,9 @@ export default {
           lon: Number(env.USER_LON ?? KC_DEFAULTS.lon),
           radiusMiles: Number(env.RADIUS_MILES ?? KC_DEFAULTS.radiusMiles),
         });
-        return json(await buildTransientField(location, env as unknown as Record<string, string | undefined>));
+        const vars = env as unknown as Record<string, string | undefined>;
+        const now = Date.now();
+        return json(await buildTransientField(location, vars, registry, now, storedReader(env.DB, now)));
       } catch (err) {
         return json({ error: err instanceof Error ? err.message : "invalid_location" }, 400);
       }

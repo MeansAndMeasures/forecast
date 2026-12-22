@@ -4,6 +4,7 @@ import { deriveLatents, DerivedLatent } from "./latents";
 import { registry } from "./sources/registry";
 import { AnySource, Snapshot, SourceContext } from "./sources/types";
 import { alertWhat, NwsAlertSchema } from "./sources/nws_alerts";
+import { AroundCard, FeedReading, buildAround } from "./around";
 
 export type FieldLocationSource = "default" | "query" | "browser";
 
@@ -45,8 +46,20 @@ export type TransientField = {
   } | null;
   latents: DerivedLatent[];
   observations: PlainObservation[];
+  /** Forecast, roads, buses, creeks and ER visits. Empty outside the metro. */
+  around: AroundCard[];
+  /** The sources asked for this response. Context sources are at /snapshots/{SOURCE}. */
   snapshots: Record<string, Snapshot<unknown>>;
 };
+
+/** A context source's last stored answer, as the Worker reads it from D1. */
+export type StoredAnswer = {
+  status: "ok" | "empty" | "error";
+  snapshot: Snapshot<unknown> | null;
+  checked_at: number | null;
+  error?: string;
+};
+export type StoredReader = (sources: string[]) => Promise<Record<string, StoredAnswer>>;
 
 export type FieldDefaults = {
   lat: number;
@@ -93,6 +106,7 @@ export function buildFieldContext(location: FieldLocation, env: Record<string, s
     lon: location.lon,
     radiusMiles: location.radiusMiles,
     env,
+    scope: location.source === "default" ? "area" : "point",
   };
 }
 
@@ -101,8 +115,13 @@ export async function buildTransientField(
   env: Record<string, string | undefined>,
   sources: AnySource[] = registry,
   now: number = Date.now(),
+  /** Reads context sources from storage. Without it they are fetched like the rest. */
+  stored?: StoredReader,
 ): Promise<TransientField> {
   const ctx = buildFieldContext(location, env);
+  const feeds: Record<string, FeedReading> = {};
+  const context = sources.filter((s) => s.context && s.isEnabled(ctx));
+  const answers = stored && context.length ? await stored(context.map((s) => s.name)) : {};
   const sourceResults: FieldSourceResult[] = [];
   const snapshots: Record<string, Snapshot<unknown>> = {};
 
@@ -112,20 +131,38 @@ export async function buildTransientField(
         sourceResults.push({ name: src.name, status: "disabled", record_count: 0 });
         return;
       }
+      if (src.context && stored) {
+        const a = answers[src.name];
+        const snap = a?.status === "ok" ? a.snapshot : null;
+        const checked = a?.checked_at ?? undefined;
+        feeds[src.name] = { data: snap ? snap.data : a?.status === "empty" ? [] : null, checked_at: a?.checked_at ?? null };
+        sourceResults.push({
+          name: src.name,
+          status: a?.status ?? "error",
+          record_count: snap?.data.length ?? 0,
+          fetched_at: checked,
+          ...(snap ? { observed_at_min: snap.observed_at_min, observed_at_max: snap.observed_at_max } : {}),
+          ...(a?.error ? { error: a.error } : {}),
+        });
+        return;
+      }
       try {
         const data = await src.fetch(ctx);
+        if (src.context) feeds[src.name] = { data, checked_at: now };
         if (data.length === 0) {
           sourceResults.push({ name: src.name, status: "empty", record_count: 0, fetched_at: now });
           return;
         }
         const { min, max } = src.observedAt(data);
-        snapshots[src.name] = {
-          source: src.name,
-          fetched_at: now,
-          observed_at_min: min,
-          observed_at_max: max,
-          data,
-        };
+        if (!src.context) {
+          snapshots[src.name] = {
+            source: src.name,
+            fetched_at: now,
+            observed_at_min: min,
+            observed_at_max: max,
+            data,
+          };
+        }
         sourceResults.push({
           name: src.name,
           status: "ok",
@@ -185,6 +222,7 @@ export async function buildTransientField(
     collation,
     latents,
     observations,
+    around: context.length ? buildAround(feeds, now) : [],
     snapshots,
   };
 }

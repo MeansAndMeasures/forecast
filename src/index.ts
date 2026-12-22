@@ -18,6 +18,7 @@ function buildContext(): SourceContext {
     lon: config.user.lon,
     radiusMiles: config.user.radiusMiles,
     env: process.env,
+    scope: "area",
   };
 }
 

@@ -6,13 +6,15 @@
  * quietly changing the API underneath it. They run the real Worker module
  * against an in-memory D1 stand-in built from migrations/.
  */
-import { afterEach, test } from "node:test";
+import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 
 import worker, { Env, runTick } from "../src/worker/index";
 import { appendLatent, appendPlaceSignal, appendSnapshot, recordSourceRun } from "../src/worker/store";
 import { knownSourceNames, sourceNames } from "../src/sources/registry";
 import { fakeD1 } from "./helpers/d1";
+import { NOW, metroRoutes, stubFeeds } from "./helpers/metro_feeds";
+import { clearGridCellCache } from "../src/sources/nws_forecast";
 
 const BASE = "https://forecast.test";
 
@@ -30,6 +32,7 @@ async function get(env: Env, path: string, headers: Record<string, string> = { A
 const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
+  mock.timers.reset();
 });
 
 test("every JSON response is no-cache", async () => {
@@ -364,4 +367,103 @@ test("runTick records each source's outcome, writes the crowd-cast and collates"
   const c = await get(env, "/collations/latest");
   assert.equal(c.res.status, 200);
   assert.deepEqual(Object.keys(c.body.sources), ["METAR"]);
+});
+
+const CONTEXT = ["NWS_FORECAST", "NWPS", "RIDEKC_ALERTS", "RIDEKC_VEHICLES", "MODOT_ROADS", "KDOT_ROADS", "CDC_ED_VISITS"];
+const MIN = 60_000;
+const everyFeed = (): [string, unknown][] => [
+  ["https://aviationweather.gov/", METAR_FIXTURE],
+  ["https://api.weather.gov/alerts/", { type: "FeatureCollection", features: [] }],
+  ...metroRoutes(),
+];
+const rowsOf = (db: ReturnType<typeof fakeD1>, source: string) =>
+  (db.sqlite.prepare("SELECT COUNT(*) AS n FROM snapshots WHERE source = ?").get(source) as { n: number }).n;
+
+test("context sources keep their own pace, and an unchanged answer isn't stored twice", async () => {
+  clearGridCellCache();
+  mock.timers.enable({ apis: ["Date"], now: NOW });
+  const db = fakeD1();
+  const env = envWith(db);
+  const seen = stubFeeds(everyFeed());
+  await runTick(env);
+  for (const s of CONTEXT) assert.equal(rowsOf(db, s), 1, s);
+
+  // Five minutes on, only the every-tick sources are asked.
+  seen.length = 0;
+  mock.timers.setTime(NOW + 5 * MIN);
+  await runTick(env);
+  assert.deepEqual(seen.map((u) => new URL(u).host).sort(), ["api.weather.gov", "aviationweather.gov"]);
+
+  // A firing a few seconds early still counts as the ten-minute mark.
+  seen.length = 0;
+  mock.timers.setTime(NOW + 10 * MIN - 5_000);
+  await runTick(env);
+  assert.equal(seen.filter((u) => u.startsWith("https://lets.ridekc.org/")).length, 2);
+  assert.equal(seen.some((u) => u.startsWith("https://traveler.modot.org/")), false);
+  assert.equal(rowsOf(db, "RIDEKC_ALERTS"), 1, "same answer, one row");
+  assert.equal(rowsOf(db, "METAR"), 3, "every-tick sources are stored as before");
+
+  // Skipped and unchanged sources still read as monitored.
+  const { body } = await get(env, "/sources/status");
+  for (const s of CONTEXT) assert.equal(body.sources.find((x: any) => x.source === s).health.coverage, "observed", s);
+  // And the collation behind the stored latents is what it was.
+  const c = await get(env, "/collations/latest");
+  assert.deepEqual(Object.keys(c.body.sources), ["METAR"]);
+});
+
+test("a context source that failed is asked again on the next tick", async () => {
+  clearGridCellCache();
+  mock.timers.enable({ apis: ["Date"], now: NOW });
+  const env = envWith();
+  stubFeeds([["https://ks.carsprogram.org/", new Error("down")], ...everyFeed()]);
+  await runTick(env);
+  mock.timers.setTime(NOW + 5 * MIN);
+  const seen = stubFeeds(everyFeed());
+  await runTick(env);
+  assert.equal(seen.filter((u) => u.startsWith("https://ks.carsprogram.org/")).length, 1);
+  assert.equal(seen.some((u) => u.startsWith("https://traveler.modot.org/")), false);
+});
+
+test("GET /field/current builds the metro cards from storage without asking the feeds again", async () => {
+  clearGridCellCache();
+  mock.timers.enable({ apis: ["Date"], now: NOW });
+  const env = envWith();
+  stubFeeds([["https://ks.carsprogram.org/", new Error("down")], ...everyFeed()]);
+  await runTick(env);
+
+  const seen = stubFeeds(everyFeed());
+  const { body } = await get(env, "/field/current");
+  assert.deepEqual(seen.map((u) => new URL(u).host).sort(), ["api.weather.gov", "aviationweather.gov"]);
+  assert.equal(body.around.length, 5);
+  assert.equal(body.around[0].checked_at, NOW);
+  assert.match(body.around.find((c: any) => c.topic === "roads").summary, /Kansas road reports aren't available right now/);
+  assert.deepEqual(Object.keys(body.snapshots), ["METAR"]);
+  assert.deepEqual(Object.keys(body.collation.sources), ["METAR"]);
+  const status = Object.fromEntries(body.sources.map((s: any) => [s.name, s.status]));
+  assert.equal(status.NWPS, "ok");
+  assert.equal(status.KDOT_ROADS, "error");
+
+  // Outside the metro there are no cards.
+  const far = await get(env, "/field/current?lat=40.7&lon=-74");
+  assert.deepEqual(far.body.around, []);
+  assert.equal(far.body.sources.find((s: any) => s.name === "NWPS").status, "disabled");
+
+  // Six hours without a tick: hourly feeds have lapsed, so the page stops repeating them.
+  mock.timers.setTime(NOW + 6 * 60 * MIN);
+  const late = await get(env, "/field/current");
+  assert.match(late.body.around.find((c: any) => c.topic === "roads").summary, /Missouri and Kansas road reports aren't available/);
+  assert.match(late.body.around.find((c: any) => c.topic === "er_visits").summary, /week ending December 12/);
+});
+
+test("an answer of nothing replaces the last answer with records", async () => {
+  clearGridCellCache();
+  mock.timers.enable({ apis: ["Date"], now: NOW });
+  const env = envWith();
+  stubFeeds(everyFeed());
+  await runTick(env);
+  mock.timers.setTime(NOW + 10 * MIN);
+  stubFeeds([["https://lets.ridekc.org/service-alerts", { success: true, result: [] }], ...everyFeed()]);
+  await runTick(env);
+  const { body } = await get(env, "/field/current");
+  assert.match(body.around.find((c: any) => c.topic === "buses").summary, /^RideKC has no detours or service alerts in effect\./);
 });

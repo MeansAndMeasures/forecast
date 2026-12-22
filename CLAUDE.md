@@ -21,8 +21,15 @@ src/
     nexrad.ts          NEXRAD L2 metadata via S3 (env-gated)
     nldn.ts            NLDN lightning (env-gated, subscription)
     events.ts          canonical local event context, initially PredictHQ (env-gated)
-    nws_alerts.ts      NWS active alerts for the point
+    nws_alerts.ts      NWS active alerts: seven metro counties, or one point
     notam.ts           NOTAM polled from the FAA NMS API (env-gated, OAuth client)
+    nws_forecast.ts    NWS forecast grid, one point per metro county (context)
+    nwps.ts            NOAA creek and river gauges (context)
+    ridekc.ts          RideKC service alerts and live buses (context)
+    road_events.ts     MoDOT and KDOT work zones and closures, WZDx (context)
+    cdc_ed.ts          CDC flu/COVID/RSV share of ER visits by county (context)
+  metro.ts             the seven metro counties, both states; inMetro()
+  around.ts            plain-language "Around the metro" cards from the context sources
   notam-schema.ts      Canonical NOTAM Zod schema (NMS source, Worker ingest, relay)
   temporal.ts          time contract: observed/retrieved/effective/expiry stamps, ages, availability
   source_policy.ts     per-source and per-metric freshness policy; upstream timestamps per record
@@ -39,6 +46,7 @@ src/
   worker/
     store.ts           D1 store (async mirror of store.ts)
     collate.ts         D1 collation (async mirror)
+    context.ts         context sources: when to ask again, stored answers for pages
     index.ts           Worker entry: fetch() + scheduled() cron
 migrations/
   0001_init.sql        snapshots + collations tables
@@ -67,6 +75,9 @@ test/
   latents.test.ts      node:test
   sources.test.ts      METAR bbox, AirNow parsing, NEXRAD newest volume, NMS mapping + auth
   temporal.test.ts     time contract, per-source timestamps, the step-99 AirNow case
+  metro_sources.test.ts  the metro feeds against fixed upstream bodies (helpers/metro_feeds.ts)
+  around.test.ts       the metro cards' wording, missing feeds included
+  frontend.test.ts     the page's own script against a stand-in DOM
   source_health.test.ts  source health, coverage, policy coverage of every source
 wrangler.toml          Worker + D1 bindings + 5-min cron + meansandmeasures.com route
 ```
@@ -137,13 +148,13 @@ NOTAM is a polled source in the registry (`src/sources/notam.ts`). It mints an O
 ## Tick semantics
 
 One tick = invoke every source in the registry in parallel (`Promise.allSettled`). Each source:
-1. Is skipped if its `cadenceMs` has not elapsed (Node only — the Worker runs all enabled sources every cron firing).
+1. Is skipped if its `cadenceMs` has not elapsed (in the Worker, only for sources marked `context`; it runs the rest every cron firing).
 2. Is skipped if `isEnabled(ctx)` returns false (missing env/credentials).
-3. Fetches, validates against its Zod schema, and appends one row to `snapshots`. An empty observation array is **NOT** persisted.
+3. Fetches, validates against its Zod schema, and appends one row to `snapshots`. An empty observation array is **NOT** persisted. The Worker also skips a `context` source's answer when it equals the last one stored.
 
 The Worker then upserts each source's outcome into `source_runs` (best-effort; missing table before migration 0005 is logged, not fatal), served at `GET /sources/status` with each source's assessed health. From migration 0006 it also records the last successful run and the newest observation time the upstream stated in `source_run_times`; before 0006 it skips that table. See `docs/temporal.md`.
 
-After ingestion, `collate()` reads the latest snapshot per registered source, drops any older than `COLLATION_MAX_AGE_MS`, and writes one collation row if at least one fresh source exists. `deriveLatents(c)` then produces zero or more `latents` rows from the collation.
+After ingestion, `collate()` reads the latest snapshot per registered source except `context` ones, drops any older than `COLLATION_MAX_AGE_MS`, and writes one collation row if at least one fresh source exists. `deriveLatents(c)` then produces zero or more `latents` rows from the collation.
 
 ## Roadmap
 

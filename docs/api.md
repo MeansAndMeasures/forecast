@@ -38,6 +38,13 @@ Enumerates available endpoints. The `snapshots/*` entries reflect the current so
     "/snapshots/NEXRAD",
     "/snapshots/NLDN",
     "/snapshots/NOTAM",
+    "/snapshots/NWS_FORECAST",
+    "/snapshots/NWPS",
+    "/snapshots/RIDEKC_ALERTS",
+    "/snapshots/RIDEKC_VEHICLES",
+    "/snapshots/MODOT_ROADS",
+    "/snapshots/KDOT_ROADS",
+    "/snapshots/CDC_ED_VISITS",
     "/collations/latest",
     "/latents/latest",
     "/latents?name="
@@ -102,6 +109,28 @@ Worker only. The last outcome of every polled source, from `source_runs` and `so
 Before migration 0006 the two times are `null`. See `docs/temporal.md` for the rules.
 
 **`503`** — `{ "error": "source_runs_unavailable" }` until migration `0005_source_runs.sql` is applied.
+
+---
+
+## `GET /field/current`
+
+The field for one location, built for this request: Forecast's own area by default, or `?lat=&lon=&radius=` for another. The sources in the hourly collation are fetched live. Context sources (`docs/sources.md`) are read from storage and appear in `sources` and `around`, not in `snapshots`; their records are at `/snapshots/{SOURCE}`.
+
+`around` holds the five "Around the metro" cards, in a fixed order, and is empty outside the metro:
+
+```json
+{
+  "topic": "roads",
+  "title": "Road closures",
+  "basis": "reported",
+  "summary": "3 road closures and detours reported now: 1 in Missouri and 2 in Kansas. 1 other work zone.",
+  "items": [{ "name": "US 69, KS", "text": "Closed, listed through Oct 1. US 69: Road closed." }],
+  "checked_at": 1797980400000,
+  "sources": ["MODOT_ROADS", "KDOT_ROADS"]
+}
+```
+
+`topic` is `weather`, `roads`, `buses`, `creeks` or `er_visits`. `basis` is `forecast` for a prediction and `reported` for everything else. A feed that didn't answer is named in `summary`; it is never counted as zero.
 
 ---
 

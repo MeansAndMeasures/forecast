@@ -17,8 +17,14 @@ Code: `src/temporal.ts` (representation and evaluation), `src/source_policy.ts` 
 | EVENTS | whenever listings change | 30 min | every 5 min | scheduled |
 | NWS_ALERTS | as forecasters issue, update and cancel | 5 min | every 5 min | alert |
 | NOTAM | as notices are issued | 15 min | every 5 min | alert |
+| NWS_FORECAST | as forecasters revise the grid, through the day | 60 min | every 60 min | forecast |
+| NWPS | every 15 to 60 minutes per gauge | 15 min | every 15 min | observation |
+| RIDEKC_ALERTS | as RideKC posts them | 10 min | every 10 min | alert |
+| RIDEKC_VEHICLES | about every minute | 10 min | every 10 min | observation |
+| MODOT_ROADS, KDOT_ROADS | as the states post them | 60 min | every 60 min | alert |
+| CDC_ED_VISITS | weekly | 12 h | every 12 h | observation |
 
-The Worker's cron fires every 5 minutes and runs every enabled source each time, ignoring `cadenceMs`; only the Node loop honours it [81]. FIRMS is therefore asked twelve times an hour for data that changes twice a day, and EVENTS six times for listings that change rarely. That costs upstream calls and storage (a nonempty answer is stored every time), not correctness. Honouring `cadenceMs` in the Worker is left for the history-storage work (R3a), where storage volume is the subject.
+The last seven rows are context sources: the Worker asks them at their own cadence (`docs/sources.md`). For the rest, the Worker's cron fires every 5 minutes and runs every enabled source each time, ignoring `cadenceMs`; only the Node loop honours it [81]. FIRMS is therefore asked twelve times an hour for data that changes twice a day, and EVENTS six times for listings that change rarely. That costs upstream calls and storage (a nonempty answer is stored every time), not correctness. Honouring `cadenceMs` in the Worker for those sources is left for the history-storage work (R3a), where storage volume is the subject.
 
 ## The one-hour collation window [82]
 
@@ -76,6 +82,11 @@ Observations and detections are judged by observation age alone. Retrieval age n
 | NLDN strokes | 30 min | |
 | NWS_ALERTS, NOTAM | in their window, re-read within 30 min (NWS) or 1 h (NOTAM) | |
 | EVENTS, HRRR_SMOKE | in their window, re-read within 2 h | |
+| NWPS gauge levels | 6 h | slow gauges report a few times a day |
+| RIDEKC_VEHICLES | 15 min | a bus moves |
+| CDC_ED_VISITS | 21 days | the newest week is up to 13 days old when read, plus a missed release |
+| RIDEKC_ALERTS | in their window, re-read within 30 min | |
+| NWS_FORECAST, MODOT_ROADS, KDOT_ROADS | in their window, re-read within 3 h | |
 
 A metric may be stricter than its source, never looser (a test holds this). An interpretation that needs fresher data passes `{ maxAgeMs }`; the stricter of the two limits applies [85]. No interpretation sets one yet; the guidance registry (F6) is where they'll be defined.
 
@@ -101,7 +112,7 @@ The migration seeds `last_success_at` from what each `source_runs` row proves an
 |---|---|
 | `current` | queries work and the newest observation is within policy, or the source answered a valid zero |
 | `lagging` | queries work, but the observations are old or the answer says nothing |
-| `failing` | no successful query in the last 15 minutes (three cron firings) |
+| `failing` | no successful query in three fetches: 15 minutes, or three times a context source's cadence |
 | `disabled` | switched off for want of credentials |
 | `never_run` | no tick has recorded it |
 
@@ -115,9 +126,9 @@ Rows from before 0006 have no observation time, so an observation source reads `
 | `none_found` | monitored and found nothing: a valid zero | `no_occurrence` | 0 |
 | `not_monitored` | missing data | `unknown` | null |
 
-Only FIRMS, NLDN, NWS_ALERTS, NOTAM and EVENTS can answer a valid zero. An empty METAR, AirNow, NEXRAD or HRRR answer is missing data. Missing data is neither good news nor bad news [109, 110]: callers get `unknown` or `null`, never a zero or a "clear".
+Only FIRMS, NLDN, NWS_ALERTS, NOTAM, EVENTS, RIDEKC_ALERTS, MODOT_ROADS and KDOT_ROADS can answer a valid zero. An empty answer from any other source is missing data. Missing data is neither good news nor bad news [109, 110]: callers get `unknown` or `null`, never a zero or a "clear".
 
-`assessFreshness(snapshot, now)` counts a stored batch's records by availability [112]. Each health result carries qualifications [113]: the source's standing limits (`satellite_overpass_only`, `point_query_only`, …) plus any that apply now (`monitoring_lapsed`, `observations_outdated`, `credentials_missing`, `last_success_inferred`). They are codes, not wording; the content registry (F6) writes the text.
+`assessFreshness(snapshot, now)` counts a stored batch's records by availability [112]. Each health result carries qualifications [113]: the source's standing limits (`satellite_overpass_only`, `one_point_per_county`, …) plus any that apply now (`monitoring_lapsed`, `observations_outdated`, `credentials_missing`, `last_success_inferred`). They are codes, not wording; the content registry (F6) writes the text.
 
 ## Where health shows [114]
 

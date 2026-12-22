@@ -21,7 +21,7 @@ See `docs/architecture.md`, `docs/api.md`, and `docs/sources.md` for the detaile
 
 ## Current State
 
-- **Polling sources**: METAR, AirNow, FIRMS, HRRR Smoke, NEXRAD, NLDN, EVENTS, NWS alerts and NOTAM (FAA NMS API) through `src/sources/registry.ts`.
+- **Polling sources**: METAR, AirNow, FIRMS, HRRR Smoke, NEXRAD, NLDN, EVENTS, NWS alerts, NOTAM (FAA NMS API), the NWS forecast, creek and river gauges, RideKC alerts and buses, Missouri and Kansas road reports, and CDC ER visits through `src/sources/registry.ts`.
 - **Optional push**: NOTAM batches through `POST /ingest/notam` from the SWIM relay, into the same snapshots.
 - **Source status**: each tick records every source's last outcome (ok, empty, disabled, error); see `GET /sources/status`.
 - **Storage**: snapshots, collations, and latents stored in SQLite locally and D1 on Cloudflare.
@@ -204,8 +204,15 @@ See `docs/api.md` for response shapes and error semantics.
 | NEXRAD | Polling | Latest Level-2 radar scan metadata |
 | NLDN | Polling | Subscription-gated lightning detections |
 | EVENTS | Polling | Local event context, initially via PredictHQ |
-| NWS_ALERTS | Polling | National Weather Service alerts |
+| NWS_ALERTS | Polling | National Weather Service alerts for seven metro counties, Kansas and Missouri |
 | NOTAM | Polling (FAA NMS), optional push relay | FAA NOTAM records |
+| NWS_FORECAST | Polling | National Weather Service forecast, one point per metro county |
+| NWPS | Polling | NOAA creek and river levels and flood stages |
+| RIDEKC_ALERTS | Polling | RideKC detours and service alerts |
+| RIDEKC_VEHICLES | Polling | RideKC live bus positions |
+| MODOT_ROADS | Polling | Missouri work zones and closures (WZDx) |
+| KDOT_ROADS | Polling | Kansas work zones, closures and detours (WZDx) |
+| CDC_ED_VISITS | Polling | Weekly flu, COVID and RSV share of ER visits by county |
 
 ## Roadmap
 

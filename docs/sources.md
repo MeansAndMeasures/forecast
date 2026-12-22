@@ -21,6 +21,7 @@ interface Source<T> {
   isEnabled(ctx: SourceContext): boolean;       // false when env is missing
   fetch(ctx: SourceContext): Promise<T[]>;      // returns validated observations
   observedAt(data: T[]): { min: number; max: number };  // epoch-seconds bounds
+  context?: boolean;                            // slow or heavy metro feed, see below
 }
 ```
 
@@ -30,6 +31,17 @@ Sources are listed in `src/sources/registry.ts`. The runtime iterates the regist
 - **MAY** skip a source whose `cadenceMs` has not elapsed since its previous fetch.
 - **MUST NOT** persist an empty observation array.
 - **MUST NOT** transform, normalize, or rename upstream fields.
+
+### Context sources
+
+A source marked `context: true` is a slow or heavy feed about the metro as a whole. The Worker treats it differently in four ways:
+
+- It asks at the source's own `cadenceMs`, not every cron firing. A failed source is asked again on the next firing.
+- It stores an answer only when it differs from the last one. `/sources/status` says when the source last answered; the snapshot's `fetched_at` says when the answer last changed.
+- `/field/current` reads the stored answer, so a page view never refetches it. An answer older than the source's lapse window (three missed fetches) counts as no answer.
+- `collate()` leaves it out, so the collation behind the latents, and their history, mean what they did before.
+
+Context sources are enabled only inside the metro: within 45 miles of downtown Kansas City, the seven counties in `src/metro.ts`.
 
 ---
 
@@ -41,6 +53,7 @@ Sources are listed in `src/sources/registry.ts`. The runtime iterates the regist
 4. Implement `fetch` to obtain raw data, validate it with the schema, and return the array. Validation failure **MUST** throw.
 5. Implement `observedAt` to extract epoch-seconds bounds from the validated payload. If the source carries no per-observation timestamp, return the fetch time for both bounds.
 6. Register the source in `src/sources/registry.ts`.
+7. Add its entry to `SOURCE_POLICIES` and `stampsFor` in `src/source_policy.ts`. A test fails without it.
 
 > [!CAUTION]
 > A source whose response shape is unstable **MUST NOT** be added without explicit handling of the variation in its Zod schema. Silent coercion is a structural failure.
@@ -137,6 +150,66 @@ Airspace notices from the FAA NOTAM Management Service (NMS) API, polled by the 
 - **Cadence**: 15 minutes (Node); every cron firing on the Worker
 - **Enabled when**: both NMS credentials are set
 - **Caveat**: the FAA hands out the endpoint documentation with the credentials. The paths, header and field names here follow the published NMS clients and **SHOULD** be checked against that documentation on first use.
+
+### NWS_ALERTS — `src/sources/nws_alerts.ts`
+
+Active National Weather Service watches, warnings and advisories.
+
+- **Endpoint**: `https://api.weather.gov/alerts/active?zone=` with the forecast zone and county code of all seven metro counties, for Forecast's own area; `?point={lat},{lon}` when a person asked about one spot or the location is outside the metro
+- **Order**: for the area, warnings first, then watches, then by how many metro counties an alert covers, because readers that show one alert take the first
+- **Wording**: `alertWhat` names the counties when an alert covers only some of the metro
+- **Authentication**: none
+- **Cadence**: 5 minutes
+- **Always enabled**
+
+### NWS_FORECAST — `src/sources/nws_forecast.ts` (context)
+
+The Weather Service's forecast grid, at one point in each metro county. A forecast, never an observation.
+
+- **Endpoints**: `https://api.weather.gov/points/{lat},{lon}` once per isolate to find the grid cell, then `/gridpoints/{office}/{x},{y}`
+- **Kept**: temperature, apparent temperature, wind gust, chance of precipitation, liquid, snow and ice, each with its upstream `uom` and `validTime`/`value` pairs, for 60 hours after `updateTime`
+- **Variation**: one county failing leaves the other six; all failing fails the run
+- **Authentication**: none
+- **Cadence**: 60 minutes
+
+### NWPS — `src/sources/nwps.ts` (context)
+
+Creek and river levels from NOAA's National Water Prediction Service.
+
+- **Endpoint**: `https://api.water.noaa.gov/nwps/v1/gauges` with a bounding box from the radius
+- **Variation**: no reading is sent as `-999`, a year-1 `validTime`, or the categories `obs_not_current`, `out_of_service` and `not_defined`. They are stored as sent. Read levels through `currentGaugeReading`, which returns null for them and for readings over 6 hours old; a silent gauge is **NOT** evidence of no flooding.
+- **Authentication**: none
+- **Cadence**: 15 minutes
+
+### RIDEKC_ALERTS and RIDEKC_VEHICLES — `src/sources/ridekc.ts` (context)
+
+RideKC detours and service alerts, and live bus positions, on both sides of the state line.
+
+- **Endpoints**: `https://lets.ridekc.org/service-alerts` and `/vehicle-positions`, the feeds behind RideKC's trip planner. They are open but undocumented, so a change there shows up as an `error` status.
+- **Times**: alert periods are Kansas City wall-clock time with no zone; vehicle times are UTC with no zone
+- **Filtering**: vehicles not assigned to a route are dropped; license plates are not kept
+- **Authentication**: none
+- **Cadence**: 10 minutes
+
+### MODOT_ROADS and KDOT_ROADS — `src/sources/road_events.ts` (context)
+
+Work zones, closures and detours reported to the two state road departments, both in the national WZDx format.
+
+- **Endpoints**: `https://traveler.modot.org/timconfig/feed/desktop/mo_wzdx.json` (WZDx 4.1) and `https://ks.carsprogram.org/carsapi_v1/api/wzdx` (WZDx 4.0, redirects to `kscars.kandrive.gov`)
+- **Two sources, not one**: a state whose feed is down reads as missing, not as a state with no closures
+- **Filtering**: events in the radius that are in effect or start within 7 days. A statewide file with no events at all fails the run.
+- **Shape**: `core_details` and the event's dates and impact, with upstream names, in one flat record; the road's full path is reduced to its two ends
+- **Authentication**: none; both feeds are CC0
+- **Cadence**: 60 minutes
+
+### CDC_ED_VISITS — `src/sources/cdc_ed.ts` (context)
+
+Share of emergency-room visits for flu, COVID and RSV, by county and week, from CDC's National Syndromic Surveillance Program.
+
+- **Endpoint**: `https://data.cdc.gov/resource/rdmq-nq56.json`, filtered to the seven counties' FIPS codes; the newest week per county is kept
+- **Resolution**: CDC measures hospital service areas and repeats an area's figure for each county in it. Group by `hsa_nci_id` before comparing counties.
+- **Authentication**: none
+- **Cadence**: 12 hours; CDC updates weekly
 
 ### NOTAM — `relay/notam/` (optional push)
 

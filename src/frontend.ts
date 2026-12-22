@@ -307,6 +307,7 @@ export function renderFrontendHtml(): string {
     .around-card ul { margin: 0.6rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.6rem; }
     .around-card li b { display: block; font-weight: 500; }
     .around-card li { color: var(--muted); overflow-wrap: anywhere; }
+    .preliminary { font-size: 0.75em; font-style: italic; user-select: none; }
     .latent-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); }
     .engine-stack { display: grid; }
     .engine-group + .engine-group { border-top: 1px solid var(--line); }
@@ -653,6 +654,8 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
     };
 
     const el = (id) => document.getElementById(id);
+    // AirNow's terms require this word wherever one of its readings is displayed.
+    const preliminary = ' <em class="preliminary">Preliminary</em>';
     const fmtCount = (n) => Number.isFinite(n) ? String(n) : "-";
     const fmtDateMs = (n) => Number.isFinite(n) ? new Date(n).toLocaleString() : "-";
     const fmtDateSec = (n) => Number.isFinite(n) ? new Date(n * 1000).toLocaleString() : "-";
@@ -746,13 +749,13 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
       renderObserved();
       renderCollation();
       renderLatents();
-      el("raw-json").textContent = JSON.stringify({
+      el("raw-json").innerHTML = esc(JSON.stringify({
         field: state.field,
         collation: state.collation,
         latents: state.latents,
         observations: state.observations,
         snapshots: Object.fromEntries(state.snapshots)
-      }, null, 2);
+      }, null, 2)).replace(/&quot;(nowcastAQI|AQI)&quot;: .*|&quot;summary&quot;: &quot;AQI \\d.*/g, "$&" + preliminary);
     }
 
     function renderLocation() {
@@ -831,7 +834,7 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
         return;
       }
       body.innerHTML = \`<table><thead><tr><th>Source</th><th>Observation</th><th>Usable reading</th></tr></thead><tbody>\${state.observations.map((o) =>
-        \`<tr><td>\${o.source}</td><td>\${o.title}</td><td>\${o.summary}</td></tr>\`
+        \`<tr><td>\${o.source}</td><td>\${o.title}</td><td>\${o.summary}\${o.source === "AIRNOW" ? preliminary : ""}</td></tr>\`
       ).join("")}</tbody></table>\`;
     }
 

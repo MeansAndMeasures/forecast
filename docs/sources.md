@@ -99,6 +99,7 @@ Surface air quality observations (O3, PM2.5, PM10).
 - **History**: AirNow retired `/aq/observation/latLong/current/` on 2026-10-01; it answers 410. The current service picks the nearest reporting area itself and ignores `distance`.
 - **Reach**: the service answers a point with the closest monitor within 50 miles for each pollutant, so the metro is asked once per county (11 requests a run, 132 an hour, against a limit of 500 per key). Each monitor and pollutant is kept once, and only when its `siteID` starts with a metro county's FIPS code. `/field/current` reads the stored answer for the metro (`metroFromStorage`) and asks live for one spot.
 - **Variation**: the current service names fields in camelCase (`reportingAreaName`, `parameterName`, `nowcastAQI`, `aqiCategoryName`, `hourObserved` as `"HH:MM"`). Rows are stored as sent; older snapshots hold the retired service's PascalCase rows. Downstream code reads both through `readAirNow` in `src/sources/airnow.ts`.
+- **Display**: AirNow's [data use guidelines](https://docs.airnowapi.org/docs/DataUseGuidelines.pdf) require displays to mark its data preliminary, so the page puts a small italic "Preliminary" by each reading
 - **Empty result**: HTTP 200 with a `{"WebServiceError":[…]}` envelope. That is treated as empty, except a retirement or key error, which fails the run.
 - **Cadence**: 5 minutes
 - **Enabled when**: `AIRNOW_API_KEY` is set

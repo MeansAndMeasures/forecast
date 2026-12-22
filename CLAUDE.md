@@ -21,14 +21,14 @@ src/
     nexrad.ts          NEXRAD L2 metadata via S3 (env-gated)
     nldn.ts            NLDN lightning (env-gated, subscription)
     events.ts          canonical local event context, initially PredictHQ (env-gated)
-    nws_alerts.ts      NWS active alerts: seven metro counties, or one point
+    nws_alerts.ts      NWS active alerts: every metro county, or one point
     notam.ts           NOTAM polled from the FAA NMS API (env-gated, OAuth client)
     nws_forecast.ts    NWS forecast grid, one point per metro county (context)
     nwps.ts            NOAA creek and river gauges (context)
     ridekc.ts          RideKC service alerts and live buses (context)
     road_events.ts     MoDOT and KDOT work zones and closures, WZDx (context)
     cdc_ed.ts          CDC flu/COVID/RSV share of ER visits by county (context)
-  metro.ts             the seven metro counties, both states; inMetro()
+  metro.ts             the 11 metro counties, both states: the one list to edit
   around.ts            plain-language "Around the metro" cards from the context sources
   notam-schema.ts      Canonical NOTAM Zod schema (NMS source, Worker ingest, relay)
   temporal.ts          time contract: observed/retrieved/effective/expiry stamps, ages, availability

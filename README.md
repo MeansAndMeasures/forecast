@@ -204,7 +204,7 @@ See `docs/api.md` for response shapes and error semantics.
 | NEXRAD | Polling | Latest Level-2 radar scan metadata |
 | NLDN | Polling | Subscription-gated lightning detections |
 | EVENTS | Polling | Local event context, initially via PredictHQ |
-| NWS_ALERTS | Polling | National Weather Service alerts for seven metro counties, Kansas and Missouri |
+| NWS_ALERTS | Polling | National Weather Service alerts for 11 metro counties, Kansas and Missouri |
 | NOTAM | Polling (FAA NMS), optional push relay | FAA NOTAM records |
 | NWS_FORECAST | Polling | National Weather Service forecast, one point per metro county |
 | NWPS | Polling | NOAA creek and river levels and flood stages |

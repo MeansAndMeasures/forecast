@@ -1,31 +1,52 @@
 /**
  * The Kansas City metro, on both sides of the state line.
  *
- * Several public feeds are organized by county rather than by radius, so this
- * is the one list of the counties Forecast covers. `lat`/`lon` is a point in
- * each county's main population center, used where a feed answers for a point.
+ * This is the one list of the counties Forecast covers. Add or remove a line
+ * here and every county-based source, the weather alerts and the page follow.
  */
 export type MetroCounty = {
   name: string;
   state: "MO" | "KS";
   /** Five-digit county FIPS code. */
   fips: string;
-  /** NWS forecast zone and county codes (UGC), as alerts use them. */
+  /** NWS public forecast zone (UGC). The county code is built from the FIPS code. */
   zone: string;
-  county: string;
+  /** A point in the county's main town, where a feed answers for a point. */
   lat: number;
   lon: number;
+  /** West, south, east, north, from Census TIGERweb. These counties are close to square. */
+  bounds: [number, number, number, number];
 };
 
 export const METRO_COUNTIES: MetroCounty[] = [
-  { name: "Jackson", state: "MO", fips: "29095", zone: "MOZ037", county: "MOC095", lat: 39.0997, lon: -94.5786 },
-  { name: "Clay", state: "MO", fips: "29047", zone: "MOZ029", county: "MOC047", lat: 39.2461, lon: -94.4191 },
-  { name: "Platte", state: "MO", fips: "29165", zone: "MOZ028", county: "MOC165", lat: 39.3703, lon: -94.7825 },
-  { name: "Cass", state: "MO", fips: "29037", zone: "MOZ043", county: "MOC037", lat: 38.6533, lon: -94.3488 },
-  { name: "Johnson", state: "KS", fips: "20091", zone: "KSZ105", county: "KSC091", lat: 38.8814, lon: -94.8191 },
-  { name: "Wyandotte", state: "KS", fips: "20209", zone: "KSZ104", county: "KSC209", lat: 39.1141, lon: -94.6275 },
-  { name: "Leavenworth", state: "KS", fips: "20103", zone: "KSZ103", county: "KSC103", lat: 39.3111, lon: -94.9225 },
+  { name: "Jackson", state: "MO", fips: "29095", zone: "MOZ037", lat: 39.0997, lon: -94.5786, bounds: [-94.608, 38.833, -94.105, 39.237] },
+  { name: "Clay", state: "MO", fips: "29047", zone: "MOZ029", lat: 39.2461, lon: -94.4191, bounds: [-94.609, 39.11, -94.211, 39.456] },
+  { name: "Platte", state: "MO", fips: "29165", zone: "MOZ028", lat: 39.3703, lon: -94.7825, bounds: [-95.103, 39.154, -94.6, 39.533] },
+  { name: "Cass", state: "MO", fips: "29037", zone: "MOZ043", lat: 38.6533, lon: -94.3488, bounds: [-94.613, 38.445, -94.064, 38.847] },
+  { name: "Ray", state: "MO", fips: "29177", zone: "MOZ030", lat: 39.2786, lon: -93.9769, bounds: [-94.213, 39.134, -93.758, 39.527] },
+  { name: "Clinton", state: "MO", fips: "29049", zone: "MOZ021", lat: 39.5656, lon: -94.4477, bounds: [-94.602, 39.455, -94.206, 39.748] },
+  { name: "Lafayette", state: "MO", fips: "29107", zone: "MOZ038", lat: 39.1847, lon: -93.8799, bounds: [-94.114, 38.909, -93.477, 39.293] },
+  { name: "Johnson", state: "KS", fips: "20091", zone: "KSZ105", lat: 38.8814, lon: -94.8191, bounds: [-95.056, 38.738, -94.607, 39.061] },
+  { name: "Wyandotte", state: "KS", fips: "20209", zone: "KSZ104", lat: 39.1141, lon: -94.6275, bounds: [-94.909, 38.991, -94.588, 39.203] },
+  { name: "Leavenworth", state: "KS", fips: "20103", zone: "KSZ103", lat: 39.3111, lon: -94.9225, bounds: [-95.188, 38.954, -94.776, 39.419] },
+  { name: "Miami", state: "KS", fips: "20121", zone: "KSZ057", lat: 38.5722, lon: -94.8791, bounds: [-95.066, 38.389, -94.609, 38.739] },
 ];
+
+/** NWS county code, e.g. MOC095: the state, C, and the FIPS code's last three digits. */
+export function nwsCountyCode(c: Pick<MetroCounty, "state" | "fips">): string {
+  return `${c.state}C${c.fips.slice(2)}`;
+}
+
+/** Whether a point falls in one of the metro counties. */
+export function inMetroCounty(lat: number, lon: number): boolean {
+  return METRO_COUNTIES.some(({ bounds: [w, s, e, n] }) => lon >= w && lon <= e && lat >= s && lat <= n);
+}
+
+/** The box around every metro county, for feeds that take one: west, south, east, north. */
+export function metroBounds(): [number, number, number, number] {
+  const side = (i: number, pick: (...v: number[]) => number) => pick(...METRO_COUNTIES.map((c) => c.bounds[i]));
+  return [side(0, Math.min), side(1, Math.min), side(2, Math.max), side(3, Math.max)];
+}
 
 const CENTER = { lat: 39.0997, lon: -94.5786 };
 /** Same reach as the park registry's coverage on /nearby.json. */
@@ -41,12 +62,21 @@ export function milesBetween(aLat: number, aLon: number, bLat: number, bLon: num
 
 /** True when a location is in or next to the metro the county feeds cover. */
 export function inMetro(at: { lat: number; lon: number }): boolean {
-  return milesBetween(CENTER.lat, CENTER.lon, at.lat, at.lon) <= METRO_RADIUS_MILES;
+  return inMetroCounty(at.lat, at.lon) || milesBetween(CENTER.lat, CENTER.lon, at.lat, at.lon) <= METRO_RADIUS_MILES;
 }
 
 /** "Jackson County, MO" */
 export function countyLabel(c: Pick<MetroCounty, "name" | "state">): string {
   return `${c.name} County, ${c.state}`;
+}
+
+/** "Clay and Ray counties, MO, and Miami County, KS" */
+export function countiesPhrase(counties: MetroCounty[]): string {
+  return (["MO", "KS"] as const)
+    .map((state) => counties.filter((c) => c.state === state))
+    .filter((group) => group.length > 0)
+    .map((group) => (group.length === 1 ? countyLabel(group[0]) : `${listWords(group.map((c) => c.name))} counties, ${group[0].state}`))
+    .join(", and ");
 }
 
 /** "A", "A and B", "A, B and C" */
@@ -59,5 +89,5 @@ export function listWords(words: string[]): string {
 export function countiesInGeocode(geocode: { UGC?: string[]; SAME?: string[] } | null | undefined): MetroCounty[] {
   const ugc = new Set(geocode?.UGC ?? []);
   const same = new Set(geocode?.SAME ?? []);
-  return METRO_COUNTIES.filter((c) => ugc.has(c.zone) || ugc.has(c.county) || same.has(`0${c.fips}`));
+  return METRO_COUNTIES.filter((c) => ugc.has(c.zone) || ugc.has(nwsCountyCode(c)) || same.has(`0${c.fips}`));
 }

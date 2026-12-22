@@ -4,13 +4,13 @@
  *
  * They are two sources, not one, so a state whose feed is down reads as
  * missing instead of as a state with no closures. Both files cover a whole
- * state; events outside the radius are dropped before validation. The path of
+ * state; events outside the metro counties are dropped before validation. The path of
  * each road segment is reduced to its two end points; nothing else is changed.
  */
 import { z } from "zod";
-import { inMetro, milesBetween } from "../metro";
+import { inMetro, inMetroCounty } from "../metro";
 import { HOUR, parseUpstreamTime } from "../temporal";
-import { Source, SourceContext, fetchJson, parseOrThrow } from "./types";
+import { Source, fetchJson, parseOrThrow } from "./types";
 
 const text = z.string().nullable().optional();
 
@@ -50,14 +50,14 @@ function positions(geometry: unknown): Position[] {
 
 const UPCOMING_MS = 7 * 24 * HOUR;
 
-export function decodeRoadEvents(name: string, raw: unknown, ctx: SourceContext, now: number): RoadEvent[] {
+export function decodeRoadEvents(name: string, raw: unknown, now: number): RoadEvent[] {
   const { features } = parseOrThrow(name, FeedSchema, raw);
   // A whole state with nothing going on is a broken file, not a quiet day.
   if (features.length === 0) throw new Error(`${name} answered with no events for the whole state`);
   const rows: unknown[] = [];
   for (const f of features) {
     const path = positions(f.geometry);
-    if (!path.some(([lon, lat]) => milesBetween(ctx.lat, ctx.lon, lat, lon) <= ctx.radiusMiles)) continue;
+    if (!path.some(([lon, lat]) => inMetroCounty(lat, lon))) continue;
     const p = f.properties;
     const core = (p.core_details ?? {}) as Record<string, unknown>;
     const starts = parseUpstreamTime(p.start_date as string);
@@ -96,8 +96,8 @@ function roadSource(name: string, label: string, url: string): Source<RoadEvent>
     cadenceMs: HOUR,
     schema: z.array(RoadEventSchema) as Source<RoadEvent>["schema"],
     isEnabled: inMetro,
-    async fetch(ctx) {
-      return decodeRoadEvents(label, await fetchJson(label, url), ctx, Date.now());
+    async fetch() {
+      return decodeRoadEvents(label, await fetchJson(label, url), Date.now());
     },
     observedAt(data) {
       const times = data.flatMap((e) => parseUpstreamTime(e.update_date) ?? parseUpstreamTime(e.start_date) ?? []);

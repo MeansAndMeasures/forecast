@@ -6,7 +6,7 @@
  * and read through `gaugeReading`, so a silent gauge is never "not flooding".
  */
 import { z } from "zod";
-import { inMetro } from "../metro";
+import { inMetro, inMetroCounty, metroBounds } from "../metro";
 import { HOUR, MINUTE } from "../temporal";
 import { Source, fetchJson, parseOrThrow } from "./types";
 
@@ -59,18 +59,17 @@ export const nwpsSource: Source<NwpsGauge> = {
   cadenceMs: 15 * MINUTE,
   schema: z.array(NwpsGaugeSchema),
   isEnabled: inMetro,
-  async fetch(ctx) {
-    const dLat = ctx.radiusMiles / 69;
-    const dLon = ctx.radiusMiles / (69 * Math.cos((ctx.lat * Math.PI) / 180));
+  async fetch() {
+    const [west, south, east, north] = metroBounds();
     const box = new URLSearchParams({
-      "bbox.xmin": (ctx.lon - dLon).toFixed(4),
-      "bbox.ymin": (ctx.lat - dLat).toFixed(4),
-      "bbox.xmax": (ctx.lon + dLon).toFixed(4),
-      "bbox.ymax": (ctx.lat + dLat).toFixed(4),
+      "bbox.xmin": String(west),
+      "bbox.ymin": String(south),
+      "bbox.xmax": String(east),
+      "bbox.ymax": String(north),
       srid: "EPSG_4326",
     });
     const raw = await fetchJson("NWPS", `https://api.water.noaa.gov/nwps/v1/gauges?${box}`);
-    return parseOrThrow("NWPS", ResponseSchema, raw).gauges;
+    return parseOrThrow("NWPS", ResponseSchema, raw).gauges.filter((g) => inMetroCounty(g.latitude, g.longitude));
   },
   observedAt(data) {
     const times = data.flatMap((g) => gaugeReading(g.status.observed)?.at ?? []).map((t) => Math.floor(t / 1000));

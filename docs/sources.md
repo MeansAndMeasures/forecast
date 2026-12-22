@@ -41,7 +41,13 @@ A source marked `context: true` is a slow or heavy feed about the metro as a who
 - `/field/current` reads the stored answer, so a page view never refetches it. An answer older than the source's lapse window (three missed fetches) counts as no answer.
 - `collate()` leaves it out, so the collation behind the latents, and their history, mean what they did before.
 
-Context sources are enabled only inside the metro: within 45 miles of downtown Kansas City, the seven counties in `src/metro.ts`.
+Context sources cover the metro counties in `src/metro.ts`, whatever `RADIUS_MILES` says, and are enabled in those counties or within 45 miles of downtown Kansas City.
+
+### Metro counties
+
+`METRO_COUNTIES` in `src/metro.ts` is the one list: Jackson, Clay, Platte, Cass, Ray, Clinton and Lafayette in Missouri; Johnson, Wyandotte, Leavenworth and Miami in Kansas. Changing it changes every source below, the alerts and the page. Each entry needs a FIPS code, the NWS forecast zone, a point in the main town, and the bounds from Census TIGERweb.
+
+Two feeds have nothing for some of them: RideKC runs in the seven inner counties, not Ray, Clinton, Lafayette or Miami, and no gauge stands in Clinton County.
 
 ---
 
@@ -155,7 +161,7 @@ Airspace notices from the FAA NOTAM Management Service (NMS) API, polled by the 
 
 Active National Weather Service watches, warnings and advisories.
 
-- **Endpoint**: `https://api.weather.gov/alerts/active?zone=` with the forecast zone and county code of all seven metro counties, for Forecast's own area; `?point={lat},{lon}` when a person asked about one spot or the location is outside the metro
+- **Endpoint**: `https://api.weather.gov/alerts/active?zone=` with the forecast zone and county code of every metro county, for Forecast's own area; `?point={lat},{lon}` when a person asked about one spot or the location is outside the metro
 - **Order**: for the area, warnings first, then watches, then by how many metro counties an alert covers, because readers that show one alert take the first
 - **Wording**: `alertWhat` names the counties when an alert covers only some of the metro
 - **Authentication**: none
@@ -176,7 +182,7 @@ The Weather Service's forecast grid, at one point in each metro county. A foreca
 
 Creek and river levels from NOAA's National Water Prediction Service.
 
-- **Endpoint**: `https://api.water.noaa.gov/nwps/v1/gauges` with a bounding box from the radius
+- **Endpoint**: `https://api.water.noaa.gov/nwps/v1/gauges` with the box around the metro counties; gauges outside them are dropped
 - **Variation**: no reading is sent as `-999`, a year-1 `validTime`, or the categories `obs_not_current`, `out_of_service` and `not_defined`. They are stored as sent. Read levels through `currentGaugeReading`, which returns null for them and for readings over 6 hours old; a silent gauge is **NOT** evidence of no flooding.
 - **Authentication**: none
 - **Cadence**: 15 minutes
@@ -197,7 +203,7 @@ Work zones, closures and detours reported to the two state road departments, bot
 
 - **Endpoints**: `https://traveler.modot.org/timconfig/feed/desktop/mo_wzdx.json` (WZDx 4.1) and `https://ks.carsprogram.org/carsapi_v1/api/wzdx` (WZDx 4.0, redirects to `kscars.kandrive.gov`)
 - **Two sources, not one**: a state whose feed is down reads as missing, not as a state with no closures
-- **Filtering**: events in the radius that are in effect or start within 7 days. A statewide file with no events at all fails the run.
+- **Filtering**: events touching a metro county that are in effect or start within 7 days. A statewide file with no events at all fails the run.
 - **Shape**: `core_details` and the event's dates and impact, with upstream names, in one flat record; the road's full path is reduced to its two ends
 - **Authentication**: none; both feeds are CC0
 - **Cadence**: 60 minutes
@@ -206,7 +212,7 @@ Work zones, closures and detours reported to the two state road departments, bot
 
 Share of emergency-room visits for flu, COVID and RSV, by county and week, from CDC's National Syndromic Surveillance Program.
 
-- **Endpoint**: `https://data.cdc.gov/resource/rdmq-nq56.json`, filtered to the seven counties' FIPS codes; the newest week per county is kept
+- **Endpoint**: `https://data.cdc.gov/resource/rdmq-nq56.json`, filtered to the metro counties' FIPS codes; the newest week per county is kept
 - **Resolution**: CDC measures hospital service areas and repeats an area's figure for each county in it. Group by `hsa_nci_id` before comparing counties.
 - **Authentication**: none
 - **Cadence**: 12 hours; CDC updates weekly

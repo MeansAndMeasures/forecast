@@ -37,9 +37,9 @@ test("weather covers the next 24 hours in U.S. units", () => {
   const c = card("weather");
   // The 65°F afternoon is over, and half of the second snow period falls after the window.
   assert.equal(c.summary, "Next 24 hours: 26 to 59°F across the metro, gusts to 45 mph, up to 1.5 in of snow.");
-  assert.equal(c.items.length, 7);
+  assert.equal(c.items.length, 11);
   assert.deepEqual(c.items.at(-1), {
-    name: "Leavenworth County, KS",
+    name: "Miami County, KS",
     text: "26 to 59°F, feeling as cold as 12°F, gusts to 45 mph, 80% chance of rain or snow, about 1.5 in of snow",
   });
 });
@@ -75,7 +75,7 @@ test("buses: only alerts in effect count, upcoming ones say when they start", ()
 
 test("roads: both directions are one closure, and each state is counted", () => {
   const c = card("roads");
-  assert.equal(c.summary, "Closed or detoured: 1 road in Missouri and 2 in Kansas. 1 other work zone.");
+  assert.equal(c.summary, "Closed or detoured: 1 road in Missouri and 2 in Kansas. 2 other work zones.");
   assert.deepEqual(c.items[0], { name: "BENTON BLVD, MO", text: "Northbound and southbound closed, through Jun 6. Bridge replacement." });
   assert.deepEqual(c.items[1], { name: "US 69, KS", text: "Closed, through Oct 1. US 69: Road closed." });
   assert.equal(c.items[2].name, "Unnamed road, KS");
@@ -84,7 +84,7 @@ test("roads: both directions are one closure, and each state is counted", () => 
 test("roads: a state whose feed is down is named, not counted as zero", () => {
   assert.equal(
     card("roads", { KDOT_ROADS: { data: null, checked_at: NOW - 3 * 3_600_000 } }).summary,
-    "Closed or detoured: 1 road in Missouri. 1 other work zone. No Kansas reading since Tue 2:00 PM.",
+    "Closed or detoured: 1 road in Missouri. 2 other work zones. No Kansas reading since Tue 2:00 PM.",
   );
   assert.equal(card("roads", { KDOT_ROADS: gone, MODOT_ROADS: gone }).summary, "No Missouri reading yet. No Kansas reading yet.");
   assert.match(card("roads", { KDOT_ROADS: { data: [], checked_at: NOW } }).summary, /0 in Kansas/);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { METRO_COUNTIES, countiesInGeocode, countyLabel, inMetro, listWords } from "../metro";
+import { METRO_COUNTIES, countiesInGeocode, countiesPhrase, inMetro, nwsCountyCode } from "../metro";
 import { Source, SourceContext, boundsFrom } from "./types";
 
 const NullableString = z.string().nullable().optional();
@@ -74,13 +74,13 @@ export function activeHeatAlert(rows: unknown[], now = Date.now()): NwsAlert | u
 }
 
 /**
- * "For Platte County, MO and Leavenworth County, KS." Empty when the alert
+ * "For Platte County, MO, and Leavenworth County, KS." Empty when the alert
  * covers every metro county or its codes name none of them.
  */
 function alertWhere(alert: Pick<NwsAlert, "geocode">): string {
   const covered = countiesInGeocode(alert.geocode);
   if (covered.length === 0 || covered.length === METRO_COUNTIES.length) return "";
-  return ` For ${listWords(covered.map(countyLabel))}.`;
+  return ` For ${countiesPhrase(covered)}.`;
 }
 
 export function alertWhat(alert: Pick<NwsAlert, "event" | "description"> & Partial<Pick<NwsAlert, "geocode">>): string {
@@ -99,11 +99,11 @@ export const nwsAlertsSource: Source<NwsAlert> = {
     return true;
   },
   async fetch(ctx: SourceContext) {
-    // Forecast's own area is seven counties in two states, so ask for all of
+    // Forecast's own area is every metro county in two states, so ask for all of
     // them; a person's chosen spot gets the alerts for that spot.
     const area = ctx.scope === "area" && inMetro(ctx);
     const url = area
-      ? `https://api.weather.gov/alerts/active?zone=${METRO_COUNTIES.flatMap((c) => [c.zone, c.county]).join(",")}`
+      ? `https://api.weather.gov/alerts/active?zone=${METRO_COUNTIES.flatMap((c) => [c.zone, nwsCountyCode(c)]).join(",")}`
       : `https://api.weather.gov/alerts/active?point=${ctx.lat},${ctx.lon}`;
     const res = await fetch(url, {
       headers: {

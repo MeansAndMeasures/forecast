@@ -40,13 +40,13 @@ const stage = (primary: number, floodCategory: string, validTime = "2026-12-22T2
   validTime,
 });
 const NONE = stage(-999, "fcst_not_current", "0001-01-01T00:00:00Z");
-const gauge = (lid: string, name: string, state: string, observed: object, forecast: object = NONE) => ({
+const gauge = (lid: string, name: string, state: string, observed: object, forecast: object = NONE, latitude = 39.03, longitude = -94.6) => ({
   lid,
   name,
   rfc: { abbreviation: "MBRFC", name: "Missouri Basin" },
   state: { abbreviation: state, name: state },
-  latitude: 39.03,
-  longitude: -94.6,
+  latitude,
+  longitude,
   pedts: { observed: "HGIRG", forecast: "" },
   status: { observed, forecast },
 });
@@ -58,6 +58,7 @@ export const GAUGES = {
     gauge("INDK1", "Indian Creek at Overland Park", "KS", stage(-999, "obs_not_current", "0001-01-01T00:00:00Z")),
     gauge("KCDM7", "Missouri River at Kansas City", "MO", stage(18, "no_flooding"), stage(33, "minor", "2026-12-24T00:00:00Z")),
     gauge("OLDM7", "Blue River at Red Bridge", "MO", stage(4, "no_flooding", "2026-12-20T00:00:00Z")),
+    gauge("SJSM7", "Missouri River at St. Joseph", "MO", stage(30, "major"), NONE, 39.75325, -94.856833),
   ],
 };
 
@@ -123,6 +124,7 @@ export const MODOT = {
     mo("533983", "all-lanes-closed", ["BENTON BLVD", "CST BENTON BLVD"], "southbound"),
     mo("600001", "some-lanes-closed", ["I-435"], "eastbound"),
     mo("600002", "all-lanes-closed", ["US 65"], "northbound", [[-93.3, 37.2], [-93.3, 37.3]]), // Springfield
+    mo("600004", "some-lanes-closed", ["MO 13"], "northbound", [[-93.88, 39.18], [-93.88, 39.2]]), // Lexington, 38 miles out
     mo("600003", "all-lanes-closed", ["OLD RD"], "northbound", KC, "2026-12-01T05:00:00Z"), // over
   ],
 };

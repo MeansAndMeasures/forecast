@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 
-import { METRO_COUNTIES, inMetro } from "../src/metro";
+import { METRO_COUNTIES, inMetro, inMetroCounty, nwsCountyCode } from "../src/metro";
 import { registry } from "../src/sources/registry";
 import { cdcEdSource } from "../src/sources/cdc_ed";
 import { currentGaugeReading, nwpsSource } from "../src/sources/nwps";
@@ -26,9 +26,16 @@ afterEach(() => {
 
 const ctx = (over: Partial<SourceContext> = {}): SourceContext => ({ lat: 39.0997, lon: -94.5786, radiusMiles: 30, env: {}, ...over });
 
-test("the metro is seven counties in two states, and context sources stay inside it", () => {
+test("the metro is eleven counties in two states, and context sources stay inside it", () => {
   assert.deepEqual([...new Set(METRO_COUNTIES.map((c) => c.state))].sort(), ["KS", "MO"]);
-  for (const c of METRO_COUNTIES) assert.ok(inMetro(c), c.name);
+  assert.equal(METRO_COUNTIES.length, 11);
+  for (const c of METRO_COUNTIES) {
+    assert.ok(inMetro(c), c.name);
+    const [west, south, east, north] = c.bounds;
+    assert.ok(c.lon > west && c.lon < east && c.lat > south && c.lat < north, `${c.name}'s town is inside ${c.name}`);
+  }
+  assert.equal(inMetroCounty(39.76, -94.85), false, "St. Joseph");
+  assert.equal(inMetroCounty(38.97, -95.24), false, "Lawrence");
   const context = registry.filter((s) => s.context);
   assert.equal(context.length, 7);
   for (const s of context) {
@@ -56,7 +63,7 @@ test("NWS_FORECAST asks for each county once, keeps the near hours, and survives
   assert.deepEqual(rows.map((r) => r.fips), METRO_COUNTIES.map((c) => c.fips));
   assert.equal(rows[0].layers.temperature.values.length, 3);
   assert.equal(rows[0].layers.windGust.uom, "wmoUnit:km_h-1");
-  assert.equal(seen.filter((u) => u.includes("/points/")).length, 7);
+  assert.equal(seen.filter((u) => u.includes("/points/")).length, METRO_COUNTIES.length);
 
   seen.length = 0;
   await nwsForecastSource.fetch(ctx());
@@ -64,7 +71,7 @@ test("NWS_FORECAST asks for each county once, keeps the near hours, and survives
 
   clearGridCellCache();
   stubFeeds([["https://api.weather.gov/points/39.0997,", new Error("down")], ...metroRoutes()]);
-  assert.equal((await nwsForecastSource.fetch(ctx())).length, 6);
+  assert.equal((await nwsForecastSource.fetch(ctx())).length, METRO_COUNTIES.length - 1);
   clearGridCellCache();
   stubFeeds([["https://api.weather.gov/", new Error("down")]]);
   await assert.rejects(nwsForecastSource.fetch(ctx()), /NWS point fetch failed: 503/);
@@ -81,7 +88,8 @@ test("NWPS stand-ins for no reading never read as a level", async () => {
   const seen = stubFeeds(metroRoutes());
   const rows = await nwpsSource.fetch(ctx());
   const q = new URL(seen[0]).searchParams;
-  assert.ok(Number(q.get("bbox.xmin")) < -94.9 && Number(q.get("bbox.xmax")) > -94.2, "reaches both states");
+  assert.ok(Number(q.get("bbox.xmin")) < -95.1 && Number(q.get("bbox.xmax")) > -93.5, "reaches Leavenworth and Lafayette");
+  assert.equal(rows.some((g) => g.name.includes("St. Joseph")), false, "outside the counties, inside the box");
   assert.equal(currentGaugeReading(rows[0], NOW)?.level, 3.2);
   assert.equal(currentGaugeReading(rows[1], NOW)?.flood, null, "no flood stage is not 'no flooding'");
   assert.equal(currentGaugeReading(rows[2], NOW), null);
@@ -110,7 +118,7 @@ test("RideKC keeps buses on a route, drops plates, and rejects a failed envelope
 test("road events keep the metro's own, on both sides of the line", async () => {
   stubFeeds(metroRoutes());
   const mo = await modotRoadsSource.fetch(ctx());
-  assert.deepEqual(mo.map((e) => e.id), ["533982", "533983", "600001"]);
+  assert.deepEqual(mo.map((e) => e.id), ["533982", "533983", "600001", "600004"]);
   assert.deepEqual(mo[0].ends, [[-94.55, 39.05], [-94.552, 39.07]]);
   const ks = await kdotRoadsSource.fetch(ctx());
   assert.deepEqual(ks.map((e) => e.id), ["CARS5-8590", "CARS5-1"]);
@@ -131,7 +139,7 @@ test("an answer in the wrong shape fails the run", async () => {
   }
 });
 
-test("CDC asks for all seven counties and keeps each one's newest week", async () => {
+test("CDC asks for every metro county and keeps each one's newest week", async () => {
   const seen = stubFeeds(metroRoutes());
   const rows = await cdcEdSource.fetch(ctx());
   const where = new URL(seen[0]).searchParams.get("$where") ?? "";
@@ -140,7 +148,7 @@ test("CDC asks for all seven counties and keeps each one's newest week", async (
   assert.equal(rows[0].percent_visits_influenza, ER[0].percent_visits_influenza);
 });
 
-test("NWS alerts cover all seven counties for the area, and one spot for a person", async () => {
+test("NWS alerts cover every metro county for the area, and one spot for a person", async () => {
   const props = (event: string, UGC: string[]) => ({ id: event, geometry: null, properties: { event, description: "* WHAT...Snow expected.\n\n* WHERE...Portions of Kansas.", geocode: { UGC, SAME: [] } } });
   const seen = stubFeeds([
     ["https://api.weather.gov/alerts/", { features: [
@@ -150,11 +158,16 @@ test("NWS alerts cover all seven counties for the area, and one spot for a perso
     ] }],
   ]);
   const rows = await nwsAlertsSource.fetch(ctx({ scope: "area" }));
-  assert.match(seen[0], /zone=MOZ037,MOC095,.*KSZ103,KSC103$/);
+  assert.match(seen[0], /zone=MOZ037,MOC095,.*MOZ030,MOC177,.*KSZ057,KSC121$/);
   assert.deepEqual(rows.map((a) => a.event), ["Flood Warning", "Wind Advisory", "Winter Weather Advisory"]);
   assert.equal(alertWhat(rows[0]), "Flood Warning is in effect. For Wyandotte County, KS. Snow expected.");
   assert.equal(alertWhat(rows[1]), "Wind Advisory is in effect. Snow expected.");
-  assert.match(alertWhat(rows[2]), /For Platte County, MO and Leavenworth County, KS\./);
+  assert.equal(nwsCountyCode(METRO_COUNTIES.find((c) => c.name === "Wyandotte")!), "KSC209");
+  assert.match(alertWhat(rows[2]), /For Platte County, MO, and Leavenworth County, KS\./);
+  assert.match(
+    alertWhat({ event: "Winter Weather Advisory", geocode: { UGC: ["MOZ029", "MOZ030", "MOZ037", "KSZ057"] } }),
+    /For Jackson, Clay and Ray counties, MO, and Miami County, KS\./,
+  );
 
   await nwsAlertsSource.fetch(ctx({ scope: "point" }));
   assert.match(seen[1], /point=39\.0997,-94\.5786$/);

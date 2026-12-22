@@ -40,14 +40,18 @@ src/
   places.ts            place registry: prefers measured places.generated.json, falls back to seed
   places.generated.json  MEASURED registry (OSM geometry + NLCD canopy/impervious + HOLC grade)
   parks.ts             Park Crowd-Cast deriver (per-place correlation + public voice)
-  crowdcast_page.ts    live /crowdcast HTML served by the Worker
+  crowdcast_page.ts    older /crowdcast HTML, served only when web/ isn't built
+  public/              what the pages read: contract, wording, times, assemble() (GET /public/current)
+  pages/               the site, as Preact components drawn from data alone; PAGES in shell.tsx is the site map
   server.ts            Node HTTP server
   index.ts             Node entry: tick loop + setInterval + HTTP
   worker/
     store.ts           D1 store (async mirror of store.ts)
     collate.ts         D1 collation (async mirror)
     context.ts         context sources: when to ask again, stored answers for pages
+    pages.ts           draws each public page from current readings into web-dist/index.html
     index.ts           Worker entry: fetch() + scheduled() cron
+web/                   the browser's half: styles, fonts, and the script that takes over the drawn page
 migrations/
   0001_init.sql        snapshots + collations tables
   0002_latents.sql     latents table
@@ -78,6 +82,7 @@ test/
   metro_sources.test.ts  the metro feeds against fixed upstream bodies (helpers/metro_feeds.ts)
   metro_reach.test.ts  every source reaches all 11 counties; far stations never speak for downtown
   around.test.ts       the metro cards' wording, missing feeds included
+  public.test.ts       the public field, from one real evening's records
   frontend.test.ts     the page's own script against a stand-in DOM
   source_health.test.ts  source health, coverage, policy coverage of every source
 wrangler.toml          Worker + D1 bindings + 5-min cron + meansandmeasures.com route
@@ -89,7 +94,7 @@ Sources are shared between Node and Worker via `src/sources/`. The two storage m
 
 ```bash
 npm install
-npm run build           # tsc -> dist/
+npm run build           # tsc -> dist/, then web/ -> web-dist/
 npm run dev             # ts-node src/index.ts (Node tick loop)
 npm test                # node --test on test/*.test.ts
 npx wrangler dev        # Worker locally against D1

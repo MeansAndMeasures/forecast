@@ -14,6 +14,9 @@ import { appendLatent, appendPlaceSignal, appendSnapshot, recordSourceRun } from
 import { knownSourceNames, sourceNames } from "../src/sources/registry";
 import { fakeD1 } from "./helpers/d1";
 import { NOW, metroRoutes, stubFeeds } from "./helpers/metro_feeds";
+import { ADVISORY, AIRNOW, AT, METAR } from "./helpers/public_records";
+import { PAGES } from "../src/pages/shell";
+import { PublicFieldSchema } from "../src/public/contract";
 import { clearGridCellCache } from "../src/sources/nws_forecast";
 
 const BASE = "https://forecast.test";
@@ -57,6 +60,7 @@ test("GET / lists the endpoint index for JSON clients and HTML otherwise", async
     "/healthz",
     "/sources/status",
     "/field/current",
+    "/public/current",
     ...knownSourceNames().map((s) => `/snapshots/${s}`),
     "/collations/latest",
     "/latents/latest",
@@ -466,4 +470,90 @@ test("an answer of nothing replaces the last answer with records", async () => {
   await runTick(env);
   const { body } = await get(env, "/field/current");
   assert.match(body.around.find((c: any) => c.topic === "buses").summary, /^0 service alerts in effect\./);
+});
+
+const INDEX = `<title>x</title><meta name="description" content="x" /><link rel="canonical" href="https://forecast.example/" /><div id="app"><!--forecast:page--></div>
+<!--forecast:first-->`;
+const assets = (body = INDEX, status = 200) => ({ fetch: async () => new Response(body, { status }) }) as unknown as Fetcher;
+const open = (env: Env, path: string) => get(env, path, { Accept: "text/html" });
+
+test("each page arrives finished at its own address, and nothing upstream can close the script", async () => {
+  mock.timers.enable({ apis: ["Date"], now: AT });
+  const env = envWith(fakeD1(), { ASSETS: assets() });
+  const evil = "</script><script>alert(1)</script> $& $1";
+  await appendSnapshot(env.DB, { source: "NWS_ALERTS", fetched_at: AT, observed_at_min: 0, observed_at_max: 0, data: [{ ...ADVISORY, instruction: evil }] });
+  await appendSnapshot(env.DB, { source: "METAR", fetched_at: AT, observed_at_min: 0, observed_at_max: 0, data: METAR });
+  for (const source of ["NWS_ALERTS", "METAR"]) await recordSourceRun(env.DB, { source, ran_at: AT, status: "ok", record_count: 1, observed_at: AT });
+
+  const titles = new Set<string>();
+  for (const { path, name } of PAGES) {
+    const { res, body } = await open(env, path);
+    assert.equal(res.status, 200, path);
+    assert.match(body, new RegExp(`rel="canonical" href="https://forecast.example${path}"`));
+    assert.match(body, new RegExp(`aria-current="page"[^>]*>${name}<|>${name}</a>`));
+    titles.add(body.match(/<title>(.*)<\/title>/)[1]);
+    const first = body.match(/<script id="first" type="application\/json">(.*)<\/script>/)[1];
+    assert.equal(first.includes("<"), false);
+    assert.equal(JSON.parse(first).field.alerts[0].instructions, evil);
+    assert.match(body, /content="Winter Weather Advisory, 3 AM to 3 PM Wednesday\. 54°F Downtown/);
+    assert.equal(body.includes("<script>alert"), false);
+  }
+  assert.equal(titles.size, PAGES.length);
+  const today = (await open(env, "/")).body;
+  assert.match(today, /<h1>54°F, overcast<\/h1>/);
+  assert.match(today, /<a href="\/weather#alerts">Winter Weather Advisory, 3 AM to 3 PM Wednesday<\/a>/);
+  // JSON clients still get JSON at "/", and the old park address leads to the new one.
+  assert.ok((await get(env, "/")).body.endpoints);
+  const moved = await open(env, "/crowdcast");
+  assert.deepEqual([moved.res.status, moved.res.headers.get("location")], [301, `${BASE}/parks`]);
+});
+
+test("every site map link lands on a section that page draws", async () => {
+  clearGridCellCache();
+  mock.timers.enable({ apis: ["Date"], now: NOW });
+  const env = envWith(fakeD1(), { ASSETS: assets(), AIRNOW_API_KEY: "k" });
+  stubFeeds([["https://aviationweather.gov/", METAR.slice(1)], ["https://www.airnowapi.org/", AIRNOW], ...everyFeed()]);
+  await runTick(env);
+  for (const { path, parts } of PAGES) {
+    const { body } = await open(env, path);
+    for (const [name, id] of parts) assert.match(body, new RegExp(` id="${id}"`), `${path} ${name}`);
+    assert.equal(body.match(/<h1>/g).length, 1, path);
+    const marks = (body.replace(/<script id="first"[\s\S]*/, "").match(/Preliminary/g) ?? []).length;
+    assert.equal(marks > 0, path === "/" || path === "/air", `${path}: the mark goes with an air reading only`);
+  }
+});
+
+test("a page still opens when its readings can't be loaded, and the older page stands in for a missing build", async () => {
+  const broken = envWith({ prepare: () => { throw new Error("D1 down"); } } as any, { ASSETS: assets() });
+  for (const { path } of PAGES) {
+    const { res, body } = await open(broken, path);
+    assert.equal(res.status, 200, path);
+    assert.match(body, /<main id="main">/);
+  }
+  const unbuilt = await open(envWith(fakeD1(), { ASSETS: assets("", 404) }), "/");
+  assert.match(unbuilt.body, /<html/i);
+});
+
+test("GET /public/current reads storage for the metro and asks upstream only for a visitor's spot", async () => {
+  clearGridCellCache();
+  mock.timers.enable({ apis: ["Date"], now: NOW });
+  const env = envWith();
+  const feeds: [string, unknown][] = [["https://aviationweather.gov/", METAR.slice(1)], ...everyFeed()];
+  stubFeeds(feeds);
+  await runTick(env);
+
+  const quiet = stubFeeds([]);
+  const { body } = await get(env, "/public/current");
+  assert.deepEqual(quiet, []);
+  assert.equal(PublicFieldSchema.parse(body).around.length, 5);
+  assert.equal(body.forecast.county, "Jackson County, MO");
+  assert.ok(body.stations.length > 0);
+
+  const asked = stubFeeds(feeds);
+  const mine = await get(env, "/public/current?lat=38.8814&lon=-94.8191&location_source=browser");
+  assert.deepEqual([...new Set(asked.map((u) => new URL(u).host))].sort(), ["api.weather.gov", "aviationweather.gov"]);
+  assert.equal(mine.body.forecast.county, "Johnson County, KS");
+  assert.equal(mine.body.coverage.find((c: any) => c.source === "METAR").state, "reporting");
+
+  assert.equal((await get(env, "/public/current?lat=99&lon=0")).res.status, 400);
 });

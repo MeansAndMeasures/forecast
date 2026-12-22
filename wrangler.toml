@@ -11,6 +11,14 @@ database_name = "forecast"
 database_id = "f38eae1e-efe7-41d3-980a-aeb73480a76a"
 migrations_dir = "migrations"
 
+# The built pages (web/, npm run build). Fonts, scripts and images are served
+# straight from here; every other address goes to the Worker.
+[assets]
+directory = "web-dist"
+binding = "ASSETS"
+html_handling = "none"
+run_worker_first = ["/*", "!/assets/*", "!/fonts/*", "!/means-measures-symbol.png"]
+
 [triggers]
 crons = ["*/5 * * * *"]
 

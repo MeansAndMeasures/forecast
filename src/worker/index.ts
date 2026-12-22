@@ -30,9 +30,13 @@ import { activeHeatAlert } from "../sources/nws_alerts";
 import { latestStatedObservation } from "../source_policy";
 import { assessSourceHealth } from "../source_health";
 import { isDue, storedReader } from "./context";
+import { currentPublicField, isPage, renderPage } from "./pages";
+import type { PageData } from "../pages/state";
 
 export interface Env {
   DB: D1Database;
+  /** The built pages from web/. Without them the Worker serves its older pages. */
+  ASSETS?: Fetcher;
   AIRNOW_API_KEY?: string;
   USER_LAT?: string;
   USER_LON?: string;
@@ -87,6 +91,7 @@ function endpointIndex() {
       "/healthz",
       "/sources/status",
       "/field/current",
+      "/public/current",
       ...snapshotRoutes,
       "/collations/latest",
       "/latents/latest",
@@ -366,6 +371,40 @@ export async function runTick(env: Env): Promise<void> {
   }
 }
 
+function requestLocation(env: Env, params: URLSearchParams) {
+  return parseFieldLocation(params, {
+    ...KC_DEFAULTS,
+    lat: Number(env.USER_LAT ?? KC_DEFAULTS.lat),
+    lon: Number(env.USER_LON ?? KC_DEFAULTS.lon),
+    radiusMiles: Number(env.RADIUS_MILES ?? KC_DEFAULTS.radiusMiles),
+  });
+}
+
+async function publicField(env: Env, params: URLSearchParams) {
+  const now = Date.now();
+  const vars = env as unknown as Record<string, string | undefined>;
+  return currentPublicField(env.DB, requestLocation(env, params), vars, storedReader(env.DB, now), now);
+}
+
+/** What a page needs, and no more. A part that can't be read is left out; the page still opens. */
+async function pageData(env: Env, path: string): Promise<PageData> {
+  const read = async <T>(name: string, wanted: boolean, get: () => Promise<T>): Promise<T | null> => {
+    if (!wanted) return null;
+    try {
+      return await get();
+    } catch (err) {
+      console.log(`${name}: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    }
+  };
+  const [field, parks, latents] = await Promise.all([
+    read("public field", true, () => publicField(env, new URLSearchParams())),
+    read("parks", path === "/" || path === "/parks", () => buildCrowdcastResponse(env)),
+    read("latents", path === "/data", () => latestLatents(env.DB)),
+  ]);
+  return { field, parks, latents };
+}
+
 async function handleNotamIngest(req: Request, env: Env): Promise<Response> {
   if (!env.INGEST_TOKEN) return json({ error: "ingest_disabled" }, 503);
   const auth = req.headers.get("authorization") ?? "";
@@ -428,17 +467,27 @@ export default {
       }
     }
 
+    if (env.ASSETS && wantsHtml(req)) {
+      if (url.pathname === "/crowdcast") return Response.redirect(new URL("/parks", url).href, 301);
+      if (isPage(url.pathname)) {
+        const page = await renderPage(env.ASSETS, url, await pageData(env, url.pathname));
+        if (page) return html(page);
+      }
+    }
+
+    if (url.pathname === "/public/current") {
+      try {
+        return json(await publicField(env, url.searchParams));
+      } catch (err) {
+        return json({ error: err instanceof Error ? err.message : "invalid_location" }, 400);
+      }
+    }
+
     if (url.pathname === "/field/current") {
       try {
-        const location = parseFieldLocation(url.searchParams, {
-          ...KC_DEFAULTS,
-          lat: Number(env.USER_LAT ?? KC_DEFAULTS.lat),
-          lon: Number(env.USER_LON ?? KC_DEFAULTS.lon),
-          radiusMiles: Number(env.RADIUS_MILES ?? KC_DEFAULTS.radiusMiles),
-        });
         const vars = env as unknown as Record<string, string | undefined>;
         const now = Date.now();
-        return json(await buildTransientField(location, vars, registry, now, storedReader(env.DB, now)));
+        return json(await buildTransientField(requestLocation(env, url.searchParams), vars, registry, now, storedReader(env.DB, now)));
       } catch (err) {
         return json({ error: err instanceof Error ? err.message : "invalid_location" }, 400);
       }

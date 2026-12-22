@@ -5,7 +5,7 @@
   "main": "dist/index.js",
   "type": "commonjs",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && tsc -p web && vite build web --config web/vite.config.mjs",
     "start": "node dist/index.js",
     "dev": "ts-node src/index.ts",
     "test": "node --test --require ts-node/register test/*.test.ts",
@@ -13,7 +13,7 @@
     "verify:relay": "npm --prefix relay/notam ci && npm --prefix relay/notam run build && npm --prefix relay/notam test",
     "verify:full": "npm run build && npm test && npm run verify:relay && npm run verify:worker",
     "postinstall": "node scripts/install-wrangler-gate.mjs",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist web-dist"
   },
   "keywords": [],
   "author": "",
@@ -27,8 +27,11 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260727.1",
     "@types/node": "^22.10.0",
+    "preact": "^11.3.0",
+    "preact-render-to-string": "^6.8.4",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3",
+    "vite": "^8.4.4",
     "wrangler": "file:tools/wrangler-github",
     "wrangler-direct": "npm:wrangler@4.114.0"
   },

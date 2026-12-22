@@ -4,4 +4,5 @@ node_modules/
 data/
 dist/
 dist-worker/
+web-dist/
 .wrangler/

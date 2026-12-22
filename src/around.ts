@@ -89,8 +89,9 @@ export type DayAhead = {
   liquid: number;
 };
 
-export function dayAhead(f: NwsForecast, now: number): DayAhead | null {
-  const read = (name: string) => during(f.layers[name], now, now + 24 * HOUR);
+/** What one county's forecast holds between two times; the next 24 hours unless told otherwise. */
+export function dayAhead(f: NwsForecast, from: number, to: number = from + 24 * HOUR): DayAhead | null {
+  const read = (name: string) => during(f.layers[name], from, to);
   const peak = (name: string) => {
     const v = read(name).map((x) => x.value);
     return v.length ? Math.round(Math.max(...v)) : undefined;

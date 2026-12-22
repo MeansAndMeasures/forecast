@@ -5,6 +5,7 @@ on:
     paths:
       - "src/**"
       - "test/**"
+      - "web/**"
       - "migrations/**"
       - "relay/**"
       - "package.json"

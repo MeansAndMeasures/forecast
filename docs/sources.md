@@ -62,7 +62,7 @@ Signals split the same batch two ways:
 
 ## Onboarding Procedure
 
-1. Add a new module `src/sources/<name>.ts` exporting a `Source` value.
+1. Add a new module `src/sources/<name>.ts` exporting a `Source` value, and its credit, worded as its terms ask, to `CREDITS` in `src/credits.ts`.
 2. Define the Zod schema. Field names **MUST** match the upstream response exactly.
 3. Implement `isEnabled` to check for the credentials or configuration the source requires. A source with no preconditions returns `true`.
 4. Implement `fetch` to obtain raw data, validate it with the schema, and return the array. Validation failure **MUST** throw.

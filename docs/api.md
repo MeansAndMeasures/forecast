@@ -30,6 +30,7 @@ Enumerates available endpoints. The `snapshots/*` entries reflect the current so
 {
   "endpoints": [
     "/healthz",
+    "/sources",
     "/sources/status",
     "/field/current",
     "/public/current",
@@ -58,7 +59,7 @@ Enumerates available endpoints. The `snapshots/*` entries reflect the current so
 
 ## Pages
 
-A browser gets a finished page at `/`, `/weather`, `/air`, `/roads`, `/parks` and `/data` (Worker only, after `npm run build`). `/crowdcast` redirects to `/parks` for browsers. A client that sends `Accept: application/json` gets JSON at `/`.
+A browser gets a finished page at `/`, `/weather`, `/air`, `/roads`, `/parks`, `/data` and `/sources` (Worker only, after `npm run build`). `/crowdcast` redirects to `/parks` for browsers. A client that sends `Accept: application/json` gets JSON at `/`.
 
 ## `GET /public/current`
 
@@ -123,6 +124,12 @@ Worker only. The last outcome of every polled source, from `source_runs` and `so
 Before migration 0006 the two times are `null`. See `docs/temporal.md` for the rules.
 
 **`503`** — `{ "error": "source_runs_unavailable" }` until migration `0005_source_runs.sql` is applied.
+
+---
+
+## `GET /sources`
+
+The public sources page (HTML): the credit for each feed that is running and for the data behind the park board, from `CREDITS` in `src/credits.ts`.
 
 ---
 

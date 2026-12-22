@@ -58,6 +58,7 @@ test("GET / lists the endpoint index for JSON clients and HTML otherwise", async
   assert.equal(res.status, 200);
   assert.deepEqual(body.endpoints, [
     "/healthz",
+    "/sources",
     "/sources/status",
     "/field/current",
     "/public/current",
@@ -519,6 +520,7 @@ test("every site map link lands on a section that page draws", async () => {
     for (const [name, id] of parts) assert.match(body, new RegExp(` id="${id}"`), `${path} ${name}`);
     assert.equal(body.match(/<h1>/g).length, 1, path);
     const marks = (body.replace(/<script id="first"[\s\S]*/, "").match(/Preliminary/g) ?? []).length;
+    assert.equal(/OpenStreetMap|EPA AirNow/.test(body.replace(/<script id="first"[\s\S]*/, "")), path === "/sources", `${path}: credits stay on the sources page`);
     assert.equal(marks > 0, path === "/" || path === "/air", `${path}: the mark goes with an air reading only`);
   }
 });

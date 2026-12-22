@@ -5,6 +5,7 @@
 import { Data } from "./data";
 import { Parks } from "./parks";
 import { Lead, Links, Shell } from "./shell";
+import { Sources } from "./sources";
 import type { PageProps } from "./state";
 import { Today } from "./today";
 import { Air, Roads, Weather } from "./topics";
@@ -13,6 +14,7 @@ const VIEWS: Record<string, typeof Today> = { "/": Today, "/weather": Weather, "
 
 function Body(page: PageProps) {
   if (page.path === "/data") return <Data {...page} />;
+  if (page.path === "/sources") return <Sources {...page} />;
   if (page.path === "/parks") return <Parks {...page} />;
   const View = VIEWS[page.path] ?? Today;
   if (page.field) return <View {...page} field={page.field} />;

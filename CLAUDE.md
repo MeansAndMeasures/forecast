@@ -1,10 +1,14 @@
 # CLAUDE.md
 
-Internal map of the `forecast-v2` repo for future contributors (human or agent).
+Map of the `forecast-v2` repo.
 
 ## What this is
 
 A time-resolved, multi-source observational field generator. Sources are fetched on a cadence, validated with Zod, persisted as atomic snapshots, and collated into time-windowed cross-source indexes. Runs both as a long-lived Node process (local dev) and as a Cloudflare Worker with a cron trigger (production). See `docs/architecture.md` for the data flow and `docs/api.md` for endpoints.
+
+## How changes land
+
+One person runs this. Work on `prime`: build and test, commit, push. Cloudflare builds, tests and deploys every push to `prime`, and a failed build leaves the live site as it was. No pull requests, reviews, phases or release steps. `README.md` tells visitors how to use the site; keep it that way.
 
 ## Repo map
 
@@ -30,6 +34,10 @@ src/
     cdc_ed.ts          CDC flu/COVID/RSV share of ER visits by county (context)
   metro.ts             the 11 metro counties, both states: the one list to edit; how far sources reach, what is near downtown
   around.ts            plain-language "Around the metro" cards from the context sources
+  credits.ts           credit for every feed and dataset, worded as its terms ask: the one list
+  sources_page.ts      older /sources HTML, served only when web/ isn't built
+  public/              what the pages read: contract, wording, times, assemble() (GET /public/current)
+  pages/               the site, as Preact components drawn from data alone; PAGES in shell.tsx is the site map
   notam-schema.ts      Canonical NOTAM Zod schema (NMS source, Worker ingest, relay)
   temporal.ts          time contract: observed/retrieved/effective/expiry stamps, ages, availability
   source_policy.ts     per-source and per-metric freshness policy; upstream timestamps per record
@@ -41,8 +49,6 @@ src/
   places.generated.json  MEASURED registry (OSM geometry + NLCD canopy/impervious + HOLC grade)
   parks.ts             Park Crowd-Cast deriver (per-place correlation + public voice)
   crowdcast_page.ts    older /crowdcast HTML, served only when web/ isn't built
-  public/              what the pages read: contract, wording, times, assemble() (GET /public/current)
-  pages/               the site, as Preact components drawn from data alone; PAGES in shell.tsx is the site map
   server.ts            Node HTTP server
   index.ts             Node entry: tick loop + setInterval + HTTP
   worker/
@@ -66,7 +72,6 @@ scripts/
 relay/
   notam/               optional SWIM JMS consumer; not deployed, NOTAM is polled from NMS
 docs/
-  baseline.md          the build-out baseline: what runs, what's stored, what's missing (plan steps 1-44)
   presentation.md      public presentation tiers and the interpretation layer (plan steps 61-78)
   temporal.md          temporal and source-health contracts (plan steps 79-114)
 test/
@@ -82,6 +87,7 @@ test/
   metro_sources.test.ts  the metro feeds against fixed upstream bodies (helpers/metro_feeds.ts)
   metro_reach.test.ts  every source reaches all 11 counties; far stations never speak for downtown
   around.test.ts       the metro cards' wording, missing feeds included
+  credits.test.ts      every source credited once; the /sources page
   public.test.ts       the public field, from one real evening's records
   frontend.test.ts     the page's own script against a stand-in DOM
   source_health.test.ts  source health, coverage, policy coverage of every source
@@ -98,7 +104,7 @@ npm run build           # tsc -> dist/, then web/ -> web-dist/
 npm run dev             # ts-node src/index.ts (Node tick loop)
 npm test                # node --test on test/*.test.ts
 npx wrangler dev        # Worker locally against D1
-npx wrangler deploy     # deploy Worker
+npx wrangler deploy --dry-run --outdir=dist-worker   # check the Worker bundle
 npx wrangler d1 migrations apply forecast   # apply pending migrations
 ```
 
@@ -161,7 +167,3 @@ One tick = invoke every source in the registry in parallel (`Promise.allSettled`
 The Worker then upserts each source's outcome into `source_runs` (best-effort; missing table before migration 0005 is logged, not fatal), served at `GET /sources/status` with each source's assessed health. From migration 0006 it also records the last successful run and the newest observation time the upstream stated in `source_run_times`; before 0006 it skips that table. See `docs/temporal.md`.
 
 After ingestion, `collate()` reads the latest snapshot per registered source except `context` ones, drops any older than `COLLATION_MAX_AGE_MS`, and writes one collation row if at least one fresh source exists. `deriveLatents(c)` then produces zero or more `latents` rows from the collation.
-
-## Roadmap
-
-See `/root/.claude/plans/plan-remaining-build-out-crystalline-scroll.md` for the v1 plan. README has the public roadmap.

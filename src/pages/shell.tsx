@@ -9,6 +9,7 @@ export const PAGES = [
   { path: "/roads", name: "Roads and buses", title: "Kansas City roads and buses", parts: [["Roads", "roads"], ["Buses", "buses"]] },
   { path: "/parks", name: "Parks", title: "Kansas City parks", parts: [["All parks", "all"], ["Shade by neighborhood", "shade"]] },
   { path: "/data", name: "Data", title: "Forecast data", parts: [["Feeds", "feeds"], ["Signals", "signals"], ["API", "api"]] },
+  { path: "/sources", name: "Sources", title: "Forecast sources", parts: [] },
 ];
 const MM = "https://meansandmeasures.com";
 
@@ -94,7 +95,7 @@ export function Shell({ path, children }: { path: string; children: ComponentChi
           {PAGES.map((p) => (
             <div key={p.path}>
               <a href={p.path}><strong>{p.name}</strong></a>
-              <ul>{p.parts.map(([name, id]) => <li key={id}><a href={`${p.path}#${id}`}>{name}</a></li>)}</ul>
+              {p.parts.length > 0 && <ul>{p.parts.map(([name, id]) => <li key={id}><a href={`${p.path}#${id}`}>{name}</a></li>)}</ul>}
             </div>
           ))}
         </nav>

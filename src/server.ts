@@ -1,6 +1,7 @@
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { latentsByName, latestCollation, latestLatents, latestSnapshot } from "./store";
 import { knownSourceNames } from "./sources/registry";
+import { renderSourcesHtml } from "./sources_page";
 import { renderFrontendHtml } from "./frontend";
 import { buildTransientField, KC_DEFAULTS, parseFieldLocation } from "./field";
 import { config } from "./config";
@@ -23,7 +24,7 @@ function wantsHtml(req: IncomingMessage): boolean {
 function endpointIndex() {
   const snapshotRoutes = knownSourceNames().map((s) => `/snapshots/${s}`);
   return {
-    endpoints: ["/healthz", "/field/current", ...snapshotRoutes, "/collations/latest", "/latents/latest", "/latents?name="],
+    endpoints: ["/healthz", "/sources", "/field/current", ...snapshotRoutes, "/collations/latest", "/latents/latest", "/latents?name="],
   };
 }
 
@@ -33,6 +34,11 @@ function handle(req: IncomingMessage, res: ServerResponse) {
   if (req.method !== "GET") return json(res, 405, { error: "method_not_allowed" });
 
   if (url.pathname === "/healthz") return json(res, 200, { ok: true });
+
+  if (url.pathname === "/sources") {
+    const { lat, lon, radiusMiles } = config.user;
+    return html(res, renderSourcesHtml({ lat, lon, radiusMiles, env: process.env, scope: "area" }));
+  }
 
   if (url.pathname === "/field/current") {
     try {

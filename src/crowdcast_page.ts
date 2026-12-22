@@ -57,7 +57,7 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
 <header>
   <h1>KC Park <span class="live">Crowd-Cast</span></h1>
   <span class="tag">where the city actually goes — live forecast, not headcount</span>
-  <nav class="network" aria-label="Means+Measures"><a href="/">Forecast field</a><a href="https://meansandmeasures.com/">Means+Measures</a></nav>
+  <nav class="network" aria-label="Means+Measures"><a href="/">Forecast field</a><a href="/sources">Sources</a><a href="https://meansandmeasures.com/">Means+Measures</a></nav>
 </header>
 <p class="lede">On a hot day KC doesn't spread out across its parks — it funnels into the cool, wet, shaded few and abandons the rest. This board is live: it re-reads the field every few minutes, and every park attribute under it is measured, not guessed.</p>
 <div class="hazard" id="hazard" hidden></div>

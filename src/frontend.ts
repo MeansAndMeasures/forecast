@@ -594,6 +594,7 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
       <a href="https://meansandmeasures.com/kc/crisis">Need help now</a>
       <a href="https://meansandmeasures.com/kc/">KC resources</a>
       <a href="/crowdcast">Park Crowd-Cast</a>
+      <a href="/sources">Sources</a>
       <a href="https://meansandmeasures.com/systems/">Systems</a>
       <a href="https://meansandmeasures.com/updates/">Updates</a>
       <a href="https://meansandmeasures.com/status/">Status</a>

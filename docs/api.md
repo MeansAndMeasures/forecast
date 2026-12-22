@@ -30,6 +30,7 @@ Enumerates available endpoints. The `snapshots/*` entries reflect the current so
 {
   "endpoints": [
     "/healthz",
+    "/sources",
     "/sources/status",
     "/snapshots/METAR",
     "/snapshots/AIRNOW",
@@ -109,6 +110,12 @@ Worker only. The last outcome of every polled source, from `source_runs` and `so
 Before migration 0006 the two times are `null`. See `docs/temporal.md` for the rules.
 
 **`503`** — `{ "error": "source_runs_unavailable" }` until migration `0005_source_runs.sql` is applied.
+
+---
+
+## `GET /sources`
+
+The public sources page (HTML): the credit for each feed that is running and for the data behind the park board, from `CREDITS` in `src/credits.ts`.
 
 ---
 

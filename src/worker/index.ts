@@ -22,6 +22,7 @@ import { coversMetro, nearRows } from "../metro";
 import { deriveParkCrowding, hottestTempF, tierOf } from "../parks";
 import { loadKcParks } from "../places";
 import { renderCrowdcastHtml } from "../crowdcast_page";
+import { renderSourcesHtml } from "../sources_page";
 import { NOTAM_SOURCE_NAME } from "../sources/registry";
 import { NotamIngestRequestSchema, epochSeconds as notamEpoch } from "../notam-schema";
 import { renderFrontendHtml } from "../frontend";
@@ -85,6 +86,7 @@ function endpointIndex() {
   return {
     endpoints: [
       "/healthz",
+      "/sources",
       "/sources/status",
       "/field/current",
       ...snapshotRoutes,
@@ -467,6 +469,10 @@ export default {
       if (!knownSourceNames().includes(source)) return json({ error: "unknown_source" }, 404);
       const snap = await latestSnapshot(env.DB, source);
       return snap ? json(snap) : json({ error: "no_snapshot" }, 404);
+    }
+
+    if (url.pathname === "/sources") {
+      return html(renderSourcesHtml(buildContext(env)));
     }
 
     if (url.pathname === "/crowdcast") {

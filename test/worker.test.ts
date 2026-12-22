@@ -55,6 +55,7 @@ test("GET / lists the endpoint index for JSON clients and HTML otherwise", async
   assert.equal(res.status, 200);
   assert.deepEqual(body.endpoints, [
     "/healthz",
+    "/sources",
     "/sources/status",
     "/field/current",
     ...knownSourceNames().map((s) => `/snapshots/${s}`),

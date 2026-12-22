@@ -30,6 +30,8 @@ src/
     cdc_ed.ts          CDC flu/COVID/RSV share of ER visits by county (context)
   metro.ts             the 11 metro counties, both states: the one list to edit; how far sources reach, what is near downtown
   around.ts            plain-language "Around the metro" cards from the context sources
+  credits.ts           credit for every feed and dataset, worded as its terms ask: the one list
+  sources_page.ts      the /sources page, built from credits.ts
   notam-schema.ts      Canonical NOTAM Zod schema (NMS source, Worker ingest, relay)
   temporal.ts          time contract: observed/retrieved/effective/expiry stamps, ages, availability
   source_policy.ts     per-source and per-metric freshness policy; upstream timestamps per record
@@ -78,6 +80,7 @@ test/
   metro_sources.test.ts  the metro feeds against fixed upstream bodies (helpers/metro_feeds.ts)
   metro_reach.test.ts  every source reaches all 11 counties; far stations never speak for downtown
   around.test.ts       the metro cards' wording, missing feeds included
+  credits.test.ts      every source credited once; the /sources page
   frontend.test.ts     the page's own script against a stand-in DOM
   source_health.test.ts  source health, coverage, policy coverage of every source
 wrangler.toml          Worker + D1 bindings + 5-min cron + meansandmeasures.com route

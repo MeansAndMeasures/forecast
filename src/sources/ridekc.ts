@@ -6,7 +6,7 @@
 import { z } from "zod";
 import { inMetro } from "../metro";
 import { MINUTE } from "../temporal";
-import { Source, boundsFrom, fetchJson, parseOrThrow } from "./types";
+import { Source, SourceContext, boundsFrom, fetchJson, parseOrThrow } from "./types";
 
 const BASE = "https://lets.ridekc.org";
 const text = z.string().nullable().optional();
@@ -84,6 +84,12 @@ export function vehicleTimeMs(v: Pick<RideKcVehicle, "timeStamp">): number | nul
   return Number.isFinite(t) ? t : null;
 }
 
+/**
+ * RideKC's terms (ridekc.org/legal) ask developers to register before using its
+ * real-time data. Both feeds stay off until RIDEKC_REGISTERED is "1".
+ */
+const registered = (ctx: SourceContext) => inMetro(ctx) && ctx.env.RIDEKC_REGISTERED === "1";
+
 const seconds = (ms: number | null) => Math.floor((ms ?? Date.now()) / 1000);
 
 export const rideKcAlertsSource: Source<RideKcAlert> = {
@@ -91,7 +97,7 @@ export const rideKcAlertsSource: Source<RideKcAlert> = {
   context: true,
   cadenceMs: 10 * MINUTE,
   schema: z.array(RideKcAlertSchema),
-  isEnabled: inMetro,
+  isEnabled: registered,
   fetch: () => ridekc("RideKC alerts", "service-alerts", RideKcAlertSchema),
   observedAt: (data) => boundsFrom(data, (a) => seconds(centralTimeMs(a.activePeriodStart))),
 };
@@ -101,7 +107,7 @@ export const rideKcVehiclesSource: Source<RideKcVehicle> = {
   context: true,
   cadenceMs: 10 * MINUTE,
   schema: z.array(RideKcVehicleSchema),
-  isEnabled: inMetro,
+  isEnabled: registered,
   /** Only buses on a route; parked and unassigned vehicles say nothing to a rider. */
   async fetch() {
     const rows = await ridekc("RideKC vehicles", "vehicle-positions", RideKcVehicleSchema);

@@ -353,13 +353,13 @@ function erCard(feed: FeedReading, now: number): AroundCard {
 
 const MISSING: FeedReading = { data: null, checked_at: null };
 
-/** The five cards, always in the same order, from whatever the feeds last said. */
+/** The cards, always in the same order, from whatever the feeds last said. The bus card needs its feeds turned on. */
 export function buildAround(feeds: Record<string, FeedReading | undefined>, now: number): AroundCard[] {
   const feed = (name: string) => feeds[name] ?? MISSING;
   return [
     weatherCard(feed("NWS_FORECAST"), now),
     roadsCard(feed("MODOT_ROADS"), feed("KDOT_ROADS"), now),
-    busesCard(feed("RIDEKC_ALERTS"), feed("RIDEKC_VEHICLES"), now),
+    ...(feeds.RIDEKC_ALERTS || feeds.RIDEKC_VEHICLES ? [busesCard(feed("RIDEKC_ALERTS"), feed("RIDEKC_VEHICLES"), now)] : []),
     creeksCard(feed("NWPS"), now),
     erCard(feed("CDC_ED_VISITS"), now),
   ];

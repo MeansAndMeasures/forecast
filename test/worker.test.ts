@@ -19,7 +19,7 @@ import { clearGridCellCache } from "../src/sources/nws_forecast";
 const BASE = "https://forecast.test";
 
 function envWith(db = fakeD1(), extra: Partial<Env> = {}): Env {
-  return { DB: db, ...extra } as Env;
+  return { DB: db, RIDEKC_REGISTERED: "1", ...extra } as Env;
 }
 
 async function get(env: Env, path: string, headers: Record<string, string> = { Accept: "application/json" }) {
@@ -467,4 +467,16 @@ test("an answer of nothing replaces the last answer with records", async () => {
   await runTick(env);
   const { body } = await get(env, "/field/current");
   assert.match(body.around.find((c: any) => c.topic === "buses").summary, /^0 service alerts in effect\./);
+});
+
+test("buses stay off, card included, until RideKC registration", async () => {
+  clearGridCellCache();
+  mock.timers.enable({ apis: ["Date"], now: NOW });
+  const env = envWith(fakeD1(), { RIDEKC_REGISTERED: undefined });
+  const seen = stubFeeds(everyFeed());
+  await runTick(env);
+  const { body } = await get(env, "/field/current");
+  assert.ok(!seen.some((u) => u.includes("ridekc")));
+  assert.deepEqual(body.around.map((c: any) => c.topic), ["weather", "roads", "creeks", "er_visits"]);
+  assert.doesNotMatch((await get(env, "/sources", {})).body, /RideKC/);
 });

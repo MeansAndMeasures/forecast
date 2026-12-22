@@ -208,6 +208,7 @@ RideKC detours and service alerts, and live bus positions, on both sides of the 
 - **Times**: alert periods are Kansas City wall-clock time with no zone; vehicle times are UTC with no zone
 - **Filtering**: vehicles not assigned to a route are dropped; license plates are not kept
 - **Authentication**: none
+- **Enabled when**: `RIDEKC_REGISTERED` is `1`. RideKC's terms (https://ridekc.org/legal) ask developers to register before using its real-time data. The bus card appears once this is set.
 - **Cadence**: 10 minutes
 
 ### MODOT_ROADS and KDOT_ROADS — `src/sources/road_events.ts` (context)

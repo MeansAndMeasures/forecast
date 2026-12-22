@@ -24,7 +24,7 @@ afterEach(() => {
   mock.timers.reset();
 });
 
-const ctx = (over: Partial<SourceContext> = {}): SourceContext => ({ lat: 39.0997, lon: -94.5786, radiusMiles: 30, env: {}, ...over });
+const ctx = (over: Partial<SourceContext> = {}): SourceContext => ({ lat: 39.0997, lon: -94.5786, radiusMiles: 30, env: { RIDEKC_REGISTERED: "1" }, ...over });
 
 test("the metro is eleven counties in two states, and context sources stay inside it", () => {
   assert.deepEqual([...new Set(METRO_COUNTIES.map((c) => c.state))].sort(), ["KS", "MO"]);

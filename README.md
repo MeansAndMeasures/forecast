@@ -4,7 +4,7 @@ What's happening around Kansas City right now: **https://forecast.meansandmeasur
 
 ## See what's going on
 
-Open the site. The line at the top sums it up. Under **Around the metro** are the next 24 hours of weather, closed roads, buses, creek levels, and flu, COVID and RSV in the ER. Press **All** on a card for the full list.
+Open the site. The line at the top sums it up. Under **Around the metro** are the next 24 hours of weather, closed roads, creek levels, and flu, COVID and RSV in the ER. Press **All** on a card for the full list.
 
 It covers 11 counties: Jackson, Clay, Platte, Cass, Ray, Clinton and Lafayette in Missouri, and Johnson, Wyandotte, Leavenworth and Miami in Kansas.
 

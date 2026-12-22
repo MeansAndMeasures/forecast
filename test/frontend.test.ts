@@ -1,0 +1,47 @@
+/** The page's own script, run against a minimal stand-in for the DOM. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { runInNewContext } from "node:vm";
+
+import { renderFrontendHtml } from "../src/frontend";
+
+function runPage(field: Record<string, unknown>) {
+  const nodes = new Map<string, any>();
+  const node = () => ({ textContent: "", innerHTML: "", className: "", hidden: false, children: [] as any[], addEventListener() {}, appendChild(c: any) { this.children.push(c); } });
+  const el = (id: string) => nodes.get(id) ?? nodes.set(id, node()).get(id);
+  const script = /<script>([\s\S]*)<\/script>/.exec(renderFrontendHtml())![1];
+  const bodies: Record<string, unknown> = { "/healthz": { ok: true }, "/": { endpoints: ["/snapshots/NWPS"] }, "/field/current": field };
+  runInNewContext(script, {
+    document: { getElementById: el, createElement: node },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    navigator: {},
+    URLSearchParams,
+    fetch: async (path: string) => ({ ok: true, text: async () => JSON.stringify(bodies[path]) }),
+  });
+  return new Promise<typeof el>((resolve) => setTimeout(() => resolve(el), 20));
+}
+
+const base = { collation: null, latents: [], observations: [], snapshots: {}, sources: [{ name: "NWPS", status: "ok", record_count: 3, fetched_at: 1 }] };
+
+test("the metro section shows each card, marks the forecast, and escapes what feeds sent", async () => {
+  const el = await runPage({
+    ...base,
+    around: [
+      { topic: "weather", title: "Weather ahead", basis: "forecast", summary: "Next 24 hours", items: [], checked_at: 1, sources: ["NWS_FORECAST"] },
+      { topic: "buses", title: "Buses", basis: "reported", summary: "1 alert", items: [{ name: "<img src=x>", text: "Detour" }], checked_at: null, sources: ["RIDEKC_ALERTS", "RIDEKC_VEHICLES"] },
+    ],
+  });
+  const html = el("around-grid").innerHTML;
+  assert.equal(el("around").hidden, false);
+  assert.equal(html.match(/<article/g).length, 2);
+  assert.equal(html.match(/>forecast</g).length, 1);
+  assert.ok(html.includes("&lt;img src=x&gt;") && !html.includes("<img"));
+  assert.doesNotMatch(html, /undefined/);
+  assert.equal(el("sources-grid").children.length, 1);
+  assert.match(el("sources-grid").children[0].innerHTML, /fresh/);
+});
+
+test("the metro section stays hidden outside the metro", async () => {
+  const el = await runPage({ ...base, around: [] });
+  assert.equal(el("around").hidden, true);
+});

@@ -301,6 +301,12 @@ export function renderFrontendHtml(): string {
       grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
       min-width: 0;
     }
+    .around-card { align-content: start; }
+    .around-card p { margin: 0; }
+    .around-card summary { cursor: pointer; color: var(--accent); font: 400 0.72rem/1.4 var(--mono); }
+    .around-card ul { margin: 0.6rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.6rem; }
+    .around-card li b { display: block; font-weight: 500; }
+    .around-card li { color: var(--muted); overflow-wrap: anywhere; }
     .latent-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); }
     .engine-stack { display: grid; }
     .engine-group + .engine-group { border-top: 1px solid var(--line); }
@@ -439,6 +445,7 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
       <div class="division">Forecast</div>
       <nav aria-label="Forecast">
         <a href="#now">Now</a>
+        <a href="#around">Around the metro</a>
         <a href="#latents">What the field sees</a>
         <a href="#sources">Sources</a>
         <a href="#technical">Technical</a>
@@ -452,7 +459,7 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
     <section id="now" class="intro" aria-labelledby="page-title">
       <div class="intro-copy">
         <h1 id="page-title">What is happening around Kansas City right now?</h1>
-        <p>Forecast brings weather, air quality, smoke, lightning, airspace notices, and local context into one live picture. It reports observed conditions and relationships—not a conventional weather prediction.</p>
+        <p>Forecast brings weather, air quality, roads, buses, creeks, airspace notices, and local context into one live picture of both sides of the state line. It reports what was observed, and marks the National Weather Service forecast as a forecast.</p>
         <div id="summary" class="field-summary">Loading the latest field state...</div>
       </div>
       <a class="crowdcast-feature" href="/crowdcast">
@@ -530,6 +537,13 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
       </div>
     </section>
 
+    <section id="around" class="content-section" hidden>
+      <div class="section-head">
+        <div><h2>Around the metro</h2><p>Weather ahead, roads, buses, creeks and ER visits, in Kansas and Missouri.</p></div>
+      </div>
+      <div class="section-body"><div id="around-grid" class="source-grid"></div></div>
+    </section>
+
     <section id="latents" class="content-section">
       <div class="section-head">
         <div><h2>What the field is noticing</h2><p>Each inference engine reads one part of the Kansas City field. Engines are grouped by family, so new forms of inference can join this page without changing how it is read.</p></div>
@@ -572,7 +586,7 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
   <footer class="site-footer">
     <div class="footer-top">
       <a class="civic-wordmark" href="https://meansandmeasures.com/"><img class="mm-logo" src="https://meansandmeasures.com/means-measures/assets/means-measures-logo-wordmark.png" alt="Means+Measures" width="220" /></a>
-      <p class="footer-note">Forecast is observational infrastructure for the Kansas City metro. Data is observational, not predictive.</p>
+      <p class="footer-note">Forecast is observational infrastructure for the Kansas City metro. Data is observational unless it is marked as a forecast.</p>
     </div>
     <div class="footer-links" aria-label="Means+Measures">
       <a href="https://meansandmeasures.com/">Means+Measures</a>
@@ -610,7 +624,14 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
       NEXRAD: "Radar metadata",
       NLDN: "Lightning detections",
       NWS_ALERTS: "Official weather alerts",
-      NOTAM: "Airspace notices"
+      NOTAM: "Airspace notices",
+      NWS_FORECAST: "Weather forecast by county",
+      NWPS: "Creek and river levels",
+      RIDEKC_ALERTS: "Bus detours and alerts",
+      RIDEKC_VEHICLES: "Live bus positions",
+      MODOT_ROADS: "Missouri road work and closures",
+      KDOT_ROADS: "Kansas road work and closures",
+      CDC_ED_VISITS: "Flu, COVID and RSV in the ER"
     };
     const sourceLinks = {
       METAR: "https://aviationweather.gov/data/api/",
@@ -621,7 +642,14 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
       NLDN: "https://www.vaisala.com/en/products/national-lightning-detection-network-nldn",
       EVENTS: "https://www.predicthq.com/",
       NWS_ALERTS: "https://www.weather.gov/eax/",
-      NOTAM: "https://www.faa.gov/air_traffic/flight_info/aeronav/notams"
+      NOTAM: "https://www.faa.gov/air_traffic/flight_info/aeronav/notams",
+      NWS_FORECAST: "https://www.weather.gov/eax/",
+      NWPS: "https://water.noaa.gov/",
+      RIDEKC_ALERTS: "https://ridekc.org/",
+      RIDEKC_VEHICLES: "https://ridekc.org/",
+      MODOT_ROADS: "https://traveler.modot.org/",
+      KDOT_ROADS: "https://www.kandrive.gov/",
+      CDC_ED_VISITS: "https://data.cdc.gov/d/rdmq-nq56"
     };
 
     const el = (id) => document.getElementById(id);
@@ -712,6 +740,7 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
       el("observed-count").textContent = state.observations.length ? state.observations.length + " items" : "empty";
       renderLocation();
       renderWeatherHelp();
+      renderAround();
 
       renderSources(sources);
       renderObserved();
@@ -757,6 +786,18 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
       guide.hidden = false;
     }
 
+    function renderAround() {
+      const cards = (state.field && state.field.around) || [];
+      el("around").hidden = cards.length === 0;
+      el("around-grid").innerHTML = cards.map((c) => \`
+        <article class="source-card around-card">
+          <div class="source-title"><strong>\${esc(c.title)}</strong>\${c.basis === "forecast" ? '<span class="pill">forecast</span>' : ""}</div>
+          <p>\${esc(c.summary)}</p>
+          \${c.items.length ? \`<details><summary>See all \${c.items.length}</summary><ul>\${c.items.map((i) => \`<li><b>\${esc(i.name)}</b>\${esc(i.text)}</li>\`).join("")}</ul></details>\` : ""}
+          <p class="muted">\${c.checked_at ? "Checked " + esc(fmtDateMs(c.checked_at)) + ". " : ""}\${c.sources.map((s) => \`<a class="source-attribution" href="\${sourceLinks[s]}">\${esc(sourceMeta[s])} ↗</a>\`).join(" · ")}</p>
+        </article>\`).join("");
+    }
+
     function renderSources(sources) {
       const grid = el("sources-grid");
       grid.innerHTML = "";
@@ -764,7 +805,7 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
         const snap = state.snapshots.get(source);
         const result = state.sourceResults.get(source);
         const err = result && result.status === "error" ? { message: result.error } : null;
-        const fresh = Boolean(state.collation && state.collation.sources && state.collation.sources[source]);
+        const fresh = result ? result.status === "ok" : false;
         const card = document.createElement("div");
         card.className = "source-card";
         const status = fresh ? "fresh" : result ? result.status : err ? err.message : "unknown";
@@ -778,7 +819,7 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
           <div class="kv">
             <span>records</span><b>\${snap ? snap.data.length : result ? result.record_count : "-"}</b>
             <span>fetched</span><b>\${snap ? fmtDateMs(snap.fetched_at) : result && result.fetched_at ? fmtDateMs(result.fetched_at) : "-"}</b>
-            <span>observed</span><b>\${snap ? fmtDateSec(snap.observed_at_max) : "-"}</b>
+            <span>observed</span><b>\${snap ? fmtDateSec(snap.observed_at_max) : result ? fmtDateSec(result.observed_at_max) : "-"}</b>
           </div>\`;
         grid.appendChild(card);
       }

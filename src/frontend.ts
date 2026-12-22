@@ -652,15 +652,6 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
       CDC_ED_VISITS: "https://data.cdc.gov/d/rdmq-nq56"
     };
 
-    const providers = {
-      NWS_FORECAST: "National Weather Service",
-      NWPS: "NOAA",
-      RIDEKC_ALERTS: "RideKC",
-      MODOT_ROADS: "MoDOT",
-      KDOT_ROADS: "KanDrive",
-      CDC_ED_VISITS: "CDC"
-    };
-
     const el = (id) => document.getElementById(id);
     const fmtCount = (n) => Number.isFinite(n) ? String(n) : "-";
     const fmtDateMs = (n) => Number.isFinite(n) ? new Date(n).toLocaleString() : "-";
@@ -800,10 +791,9 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
       el("around").hidden = cards.length === 0;
       el("around-grid").innerHTML = cards.map((c) => \`
         <article class="source-card around-card">
-          <div class="source-title"><strong>\${esc(c.title)}</strong>\${c.basis === "forecast" ? '<span class="pill">forecast</span>' : ""}</div>
+          <div class="source-title"><strong>\${esc(c.title)}</strong></div>
           <p>\${esc(c.summary)}</p>
           \${c.items.length ? \`<details><summary>All \${c.items.length}</summary><ul>\${c.items.map((i) => \`<li><b>\${esc(i.name)}</b>\${esc(i.text)}</li>\`).join("")}</ul></details>\` : ""}
-          <p class="muted">\${c.checked_at ? esc(fmtDateMs(c.checked_at)) + " · " : ""}\${c.sources.filter((s) => providers[s]).map((s) => \`<a class="source-attribution" href="\${sourceLinks[s]}">\${esc(providers[s])}</a>\`).join(" · ")}</p>
         </article>\`).join("");
     }
 

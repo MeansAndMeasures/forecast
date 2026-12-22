@@ -23,7 +23,7 @@ function runPage(field: Record<string, unknown>) {
 
 const base = { collation: null, latents: [], observations: [], snapshots: {}, sources: [{ name: "NWPS", status: "ok", record_count: 3, fetched_at: 1 }] };
 
-test("the metro section shows each card, marks the forecast, and escapes what feeds sent", async () => {
+test("the metro section shows each card as its facts alone, and escapes what feeds sent", async () => {
   const el = await runPage({
     ...base,
     around: [
@@ -34,7 +34,8 @@ test("the metro section shows each card, marks the forecast, and escapes what fe
   const html = el("around-grid").innerHTML;
   assert.equal(el("around").hidden, false);
   assert.equal(html.match(/<article/g).length, 2);
-  assert.equal(html.match(/>forecast</g).length, 1);
+  // Who measured it and when it was read stay in the data.
+  assert.doesNotMatch(html, /<a |National Weather Service|RideKC|forecast<|\d:\d\d/);
   assert.ok(html.includes("&lt;img src=x&gt;") && !html.includes("<img"));
   assert.doesNotMatch(html, /undefined/);
   assert.equal(el("sources-grid").children.length, 1);

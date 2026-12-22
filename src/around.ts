@@ -2,9 +2,9 @@
  * "Around the metro": what the forecast, creek, bus, road and ER feeds say, in
  * plain words, for both sides of the state line.
  *
- * Each line leads with the fact. A feed that didn't answer says "No reading
- * since" and when, so silence never reads as good news, and a prediction is
- * marked as a forecast.
+ * Each line states the fact and stops: who measured it and when it was read
+ * stay in `sources` and `checked_at`. A feed that didn't answer says "No
+ * reading since" and when, so silence never reads as good news.
  */
 import { listWords } from "./metro";
 import { HOUR } from "./temporal";
@@ -124,10 +124,10 @@ function dayAheadWords(d: DayAhead): string {
 
 function falling(d: Pick<DayAhead, "snow" | "ice" | "liquid">): string[] {
   const out: string[] = [];
-  if (d.snow >= 0.1) out.push(`about ${d.snow.toFixed(1)} in of snow`);
-  if (d.ice >= 0.01) out.push(`about ${d.ice.toFixed(2)} in of ice`);
+  if (d.snow >= 0.1) out.push(`${d.snow.toFixed(1)} in of snow`);
+  if (d.ice >= 0.01) out.push(`${d.ice.toFixed(2)} in of ice`);
   // The liquid layer counts melted snow too, so it only reads as rain without snow.
-  if (d.snow < 0.1 && d.liquid >= 0.01) out.push(`about ${d.liquid.toFixed(2)} in of rain`);
+  if (d.snow < 0.1 && d.liquid >= 0.01) out.push(`${d.liquid.toFixed(2)} in of rain`);
   return out;
 }
 
@@ -143,9 +143,7 @@ function weatherCard(feed: FeedReading, now: number): AroundCard {
     ? `Next 24 hours: ${[
         `${span([Math.min(...days.map((d) => d.low)), Math.max(...days.map((d) => d.high))], "°F")} across the metro`,
         ...(gust >= 20 ? [`gusts to ${gust} mph`] : []),
-        ...falling({ snow: most((d) => d.snow), ice: most((d) => d.ice), liquid: most((d) => d.liquid) }).map((s) =>
-          s.replace("about", "up to"),
-        ),
+        ...falling({ snow: most((d) => d.snow), ice: most((d) => d.ice), liquid: most((d) => d.liquid) }).map((s) => `up to ${s}`),
       ].join(", ")}.`
     : noReading(feed);
   return {

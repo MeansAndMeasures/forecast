@@ -1,4 +1,4 @@
-/** The plain-language cards: both states, missing feeds named, forecast marked. */
+/** The plain-language cards: both states, missing feeds named. */
 import { afterEach, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -40,7 +40,7 @@ test("weather covers the next 24 hours in U.S. units", () => {
   assert.equal(c.items.length, 11);
   assert.deepEqual(c.items.at(-1), {
     name: "Miami County, KS",
-    text: "26 to 59°F, feeling as cold as 12°F, gusts to 45 mph, 80% chance of rain or snow, about 1.5 in of snow",
+    text: "26 to 59°F, feeling as cold as 12°F, gusts to 45 mph, 80% chance of rain or snow, 1.5 in of snow",
   });
 });
 

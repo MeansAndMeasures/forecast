@@ -459,36 +459,32 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
   <main id="main-content" class="page">
     <section id="now" class="intro" aria-labelledby="page-title">
       <div class="intro-copy">
-        <h1 id="page-title">What is happening around Kansas City right now?</h1>
+        <h1 id="page-title">Kansas City right now</h1>
         <p>Weather, air, roads, buses, creeks and parks, live on both sides of the state line.</p>
         <div id="summary" class="field-summary">Loading the latest field state...</div>
       </div>
       <a class="crowdcast-feature" href="/crowdcast">
-        <h2>Choosing a park?</h2>
-        <p>See where park demand is likely to concentrate from heat, shade, water, access, and the live field. It is a relative forecast, not a headcount.</p>
+        <h2>Park Crowd-Cast</h2>
+        <p>Parks from busiest to quietest, by heat, shade, water and access.</p>
         <span class="text-link">Open Park Crowd-Cast&nbsp; →</span>
       </a>
     </section>
 
     <nav class="pathways" aria-label="Choose a Forecast pathway">
       <a class="pathway" href="/crowdcast">
-        <small>Park information</small>
-        <strong>Where are park crowds likely to concentrate?</strong>
+        <strong>Parks</strong>
         <span>Open Crowd-Cast&nbsp; →</span>
       </a>
       <a class="pathway" href="#latents">
-        <small>KC factors</small>
-        <strong>What relationships are the inference engines finding?</strong>
+        <strong>Signals</strong>
         <span>Read the signals&nbsp; ↓</span>
       </a>
       <a class="pathway" href="#sources">
-        <small>Source attribution</small>
-        <strong>Which public systems produced these readings?</strong>
+        <strong>Sources</strong>
         <span>Inspect provenance&nbsp; ↓</span>
       </a>
       <a class="pathway" href="#technical">
-        <small>Raw data access</small>
-        <strong>Need the collation, payload, or API endpoints?</strong>
+        <strong>Raw data</strong>
         <span>Open technical access&nbsp; ↓</span>
       </a>
     </nav>

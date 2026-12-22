@@ -21,12 +21,12 @@ test("the page credits what is running, in the words each one asks for", () => {
   const keyless = page({});
   assert.match(keyless, /© OpenStreetMap contributors<\/a> · <a href="https:\/\/opendatacommons.org/);
   assert.match(keyless, /Mapping Inequality.*CC BY-NC 2\.5/);
-  assert.match(keyless, /RideKC, Kansas City Area Transportation Authority/);
-  assert.doesNotMatch(keyless, /AirNow|PredictHQ|FIRMS|\{date\}/);
+  assert.doesNotMatch(keyless, /AirNow|PredictHQ|FIRMS|RideKC|\{date\}/);
 
-  const keyed = page({ AIRNOW_API_KEY: "k", PREDICTHQ_API_KEY: "k", FIRMS_MAP_KEY: "k", NEXRAD_STATIONS: "KEAX" });
+  const keyed = page({ AIRNOW_API_KEY: "k", PREDICTHQ_API_KEY: "k", FIRMS_MAP_KEY: "k", NEXRAD_STATIONS: "KEAX", RIDEKC_REGISTERED: "1" });
   assert.match(keyed, /Kansas Department of Health and Environment, Missouri Department of Natural Resources.*U\.S\. EPA AirNow program/);
   assert.match(keyed, /Events by PredictHQ/);
+  assert.match(keyed, /RideKC, Kansas City Area Transportation Authority/);
   assert.match(keyed, /We acknowledge the use of data and\/or imagery from NASA's Fire Information/);
   // The date is Kansas City's, still the 22nd at 8 PM there.
   assert.match(keyed, /NEXRAD on AWS was accessed on December 22, 2026 from/);

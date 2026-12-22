@@ -1,7 +1,7 @@
 import type { Card, PublicField } from "../public/contract";
 import { AQI_BANDS } from "../public/content";
 import { Metro } from "./metro";
-import { Lead, Link, Links, Part, Preliminary, Table } from "./shell";
+import { isOn, Lead, Link, Links, Part, Preliminary, siteMap, Table } from "./shell";
 import { PageProps, time } from "./state";
 import { Days, WeatherHelp } from "./today";
 
@@ -48,7 +48,7 @@ export function Weather(page: Props) {
       <CardPart c={card(field, "weather")} id="counties" title="By county" summary={false} head={["County", "Next 24 hours"]} field={field} />
       <Part title="Weather stations" id="stations">
         <Table head={["Station", "Sky", "Temp", "Wind", "Humidity", "Visibility", "Barometer", "Time"]} rows={field.stations.map((s) => [
-          s.name, s.sky ?? "–", cell(s.temperature_f, "°F"), s.wind ?? "–", cell(s.humidity_pct, "%"), cell(s.visibility_mi, " mi"),
+          s.name, s.sky ?? "–", cell(s.temperature_f, "°F"), s.wind?.replace(/([^,]) /g, "$1\u00a0") ?? "–", cell(s.humidity_pct, "%"), cell(s.visibility_mi, " mi"),
           s.barometer_in === null ? "–" : `${s.barometer_in.toFixed(2)} in`, time(s.observed_at, field.generated_at),
         ])} />
       </Part>
@@ -74,9 +74,11 @@ export function Air(page: Props) {
           ))}
         </ol>
       </Part>
-      <Part title="Fires" at={field.place.source === "default" ? "Kansas City metro" : `Within ${field.place.radius_miles} miles`} id="fires">
-        <p class="say">{field.fires === null ? "No reading" : field.fires === 0 ? "None" : field.fires}</p>
-      </Part>
+      {isOn(field, "FIRMS") && (
+        <Part title="Fires" at={field.place.source === "default" ? "Kansas City metro" : `Within ${field.place.radius_miles} miles`} id="fires">
+          <p class="say">{field.fires === null ? "No reading" : field.fires === 0 ? "None" : field.fires}</p>
+        </Part>
+      )}
       <CardPart c={er} id="er" title="Flu, COVID and RSV" head={["Counties", "Share of ER visits"]} field={field} />
     </>
   );
@@ -88,11 +90,11 @@ export function Roads(page: Props) {
   const buses = card(field, "buses");
   return (
     <>
-      <Lead page={page} title="Roads and buses">
+      <Lead page={page} title={siteMap(field).find((p) => p.path === page.path)!.name}>
         <p class="say">{roads?.summary}</p>
-        <p class="say">{buses?.summary}</p>
+        {buses && <p class="say">{buses.summary}</p>}
       </Lead>
-      <CardPart c={roads} id="roads" title="Roads" summary={false} head={["Road", "Status"]} field={field}
+      <CardPart c={roads} id="roads" summary={false} head={["Road", "Status"]} field={field}
         links={[["Missouri road map", "https://traveler.modot.org/map/"], ["Kansas road map", "https://www.kandrive.gov/"]]} />
       <CardPart c={buses} id="buses" title="Buses" summary={false} head={["Service alert", "Dates"]} field={field}
         links={[["Live bus map", "https://lets.ridekc.org/"], ["Plan a trip", "https://ridekc.org/getting-around/plan-your-trip/"]]} />

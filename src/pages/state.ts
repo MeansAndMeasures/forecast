@@ -29,7 +29,7 @@ export type PageProps = PageData & {
 const TZ = "America/Chicago";
 /** "4:53 PM" today, "Mon 4:53 PM" this week, "Dec 12" before that. Kansas City time on any device. */
 export function time(ms: number, now: number): string {
-  const at = (o: Intl.DateTimeFormatOptions) => new Date(ms).toLocaleString("en-US", { timeZone: TZ, ...o }).replace(/\u202f/g, " ");
+  const at = (o: Intl.DateTimeFormatOptions) => new Date(ms).toLocaleString("en-US", { timeZone: TZ, ...o }).replace(/\s/g, "\u00a0");
   const date = (t: number) => new Date(t).toLocaleDateString("en-US", { timeZone: TZ });
   const hm = { hour: "numeric", minute: "2-digit" } as const;
   if (date(ms) === date(now)) return at(hm);

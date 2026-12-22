@@ -20,11 +20,11 @@ function Body(page: PageProps) {
   if (page.field) return <View {...page} field={page.field} />;
   return (
     <Lead page={page} title="No reading">
-      <Links to={[["Weather", "https://www.weather.gov/eax/"], ["Air quality", "https://www.airnow.gov/"], ["Buses", "https://ridekc.org/"]]} />
+      <Links to={[["Weather", "https://www.weather.gov/eax/"], ["Air quality", "https://www.airnow.gov/"]]} />
     </Lead>
   );
 }
 
 export function Page(page: PageProps) {
-  return <Shell path={page.path}><Body {...page} /></Shell>;
+  return <Shell path={page.path} field={page.field}><Body {...page} /></Shell>;
 }

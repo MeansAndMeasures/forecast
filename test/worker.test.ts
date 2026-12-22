@@ -15,14 +15,14 @@ import { knownSourceNames, sourceNames } from "../src/sources/registry";
 import { fakeD1 } from "./helpers/d1";
 import { NOW, metroRoutes, stubFeeds } from "./helpers/metro_feeds";
 import { ADVISORY, AIRNOW, AT, METAR } from "./helpers/public_records";
-import { PAGES } from "../src/pages/shell";
+import { PAGES, siteMap } from "../src/pages/shell";
 import { PublicFieldSchema } from "../src/public/contract";
 import { clearGridCellCache } from "../src/sources/nws_forecast";
 
 const BASE = "https://forecast.test";
 
 function envWith(db = fakeD1(), extra: Partial<Env> = {}): Env {
-  return { DB: db, ...extra } as Env;
+  return { DB: db, RIDEKC_REGISTERED: "1", ...extra } as Env;
 }
 
 async function get(env: Env, path: string, headers: Record<string, string> = { Accept: "application/json" }) {
@@ -515,9 +515,18 @@ test("every site map link lands on a section that page draws", async () => {
   const env = envWith(fakeD1(), { ASSETS: assets(), AIRNOW_API_KEY: "k" });
   stubFeeds([["https://aviationweather.gov/", METAR.slice(1)], ["https://www.airnowapi.org/", AIRNOW], ...everyFeed()]);
   await runTick(env);
-  for (const { path, parts } of PAGES) {
+  const { body: field } = await get(env, "/public/current");
+  const map = siteMap(field);
+  assert.equal(map.find((p) => p.path === "/roads")!.name, "Roads and buses");
+  for (const { path, parts } of map) {
     const { body } = await open(env, path);
-    for (const [name, id] of parts) assert.match(body, new RegExp(` id="${id}"`), `${path} ${name}`);
+    for (const { parts: all } of PAGES.filter((p) => p.path === path)) {
+      for (const [name, id] of all) {
+        // The fires feed has no key here, so it has no section and no menu entry.
+        assert.equal(body.includes(` id="${id}"`), parts.some((p) => p[1] === id), `${path} ${name}`);
+        assert.equal(body.includes(`href="${path}#${id}"`), parts.some((p) => p[1] === id), `${path} ${name} in the site map`);
+      }
+    }
     assert.equal(body.match(/<h1>/g).length, 1, path);
     const marks = (body.replace(/<script id="first"[\s\S]*/, "").match(/Preliminary/g) ?? []).length;
     assert.equal(/OpenStreetMap|EPA AirNow/.test(body.replace(/<script id="first"[\s\S]*/, "")), path === "/sources", `${path}: credits stay on the sources page`);
@@ -558,4 +567,20 @@ test("GET /public/current reads storage for the metro and asks upstream only for
   assert.equal(mine.body.coverage.find((c: any) => c.source === "METAR").state, "reporting");
 
   assert.equal((await get(env, "/public/current?lat=99&lon=0")).res.status, 400);
+});
+
+test("buses stay off, card included, until RideKC registration", async () => {
+  clearGridCellCache();
+  mock.timers.enable({ apis: ["Date"], now: NOW });
+  const env = envWith(fakeD1(), { RIDEKC_REGISTERED: undefined });
+  const seen = stubFeeds(everyFeed());
+  await runTick(env);
+  const { body } = await get(env, "/field/current");
+  assert.ok(!seen.some((u) => u.includes("ridekc")));
+  assert.deepEqual(body.around.map((c: any) => c.topic), ["weather", "roads", "creeks", "er_visits"]);
+  assert.doesNotMatch((await get(env, "/sources", {})).body, /RideKC/);
+  for (const { path } of PAGES) {
+    const page = (await open(envWith(env.DB as any, { RIDEKC_REGISTERED: undefined, ASSETS: assets() }), path)).body;
+    assert.doesNotMatch(page.replace(/<script id="first"[\s\S]*/, ""), /\bbus(es)?\b|RideKC/i, path);
+  }
 });

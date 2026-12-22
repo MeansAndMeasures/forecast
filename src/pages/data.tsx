@@ -18,16 +18,16 @@ const DOCS = "https://github.com/MeansAndMeasures/forecast/blob/prime/docs";
 
 export function Data({ field, latents, ...page }: PageProps) {
   const now = field?.generated_at ?? 0;
-  const on = field?.coverage.filter((c) => c.state === "reporting" || c.state === "none_found").length;
+  const feeds = field?.coverage.filter((c) => c.state !== "off") ?? [];
   return (
     <>
       <Lead page={{ ...page, field, latents, live: undefined, near: false }} title="Data">
-        {field && <p class="say">{on} of {field.coverage.length} feeds on, {latents?.length ?? 0} signals.</p>}
+        {field && <p class="say">{feeds.length} feeds, {latents?.length ?? 0} signals.</p>}
       </Lead>
       {field && (
         <Part title="Feeds" id="feeds">
-          <Table head={["Reads", "Status", "Latest", "Raw"]} rows={field.coverage.map((c) => [
-            c.what, STATE[c.state], c.latest_at ? time(c.latest_at, now) : "–", c.state === "off" ? "–" : <a class="data" href={c.href}>{c.source}</a>,
+          <Table head={["Reads", "Status", "Latest", "Raw"]} rows={feeds.map((c) => [
+            c.what, STATE[c.state], c.latest_at ? time(c.latest_at, now) : "–", <a class="data" href={c.href}>{c.source}</a>,
           ])} />
         </Part>
       )}

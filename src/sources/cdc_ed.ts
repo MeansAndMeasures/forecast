@@ -33,7 +33,8 @@ export type CdcEdVisits = z.infer<typeof CdcEdVisitsSchema>;
 
 /** The day the reporting week ended, epoch ms. */
 export function weekEndMs(row: Pick<CdcEdVisits, "week_end">): number | null {
-  const t = Date.parse(`${row.week_end.slice(0, 10)}T00:00:00Z`);
+  // Midday, so the last day of the week reads as that day in Kansas City too.
+  const t = Date.parse(`${row.week_end.slice(0, 10)}T12:00:00Z`);
   return Number.isFinite(t) ? t : null;
 }
 

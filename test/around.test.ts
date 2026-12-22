@@ -3,6 +3,7 @@ import { afterEach, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 
 import { AroundCard, FeedReading, buildAround } from "../src/around";
+import { roadName, workWords } from "../src/road_words";
 import { registry } from "../src/sources/registry";
 import { clearGridCellCache } from "../src/sources/nws_forecast";
 import { NOW, metroRoutes, stubFeeds } from "./helpers/metro_feeds";
@@ -64,6 +65,13 @@ test("creeks: silent and unrated gauges are never counted as not flooding", () =
   assert.match(wet.items[0].text, /moderate flooding/);
 });
 
+test("creeks: a gauge goes by its own name", () => {
+  const rows = structuredClone(feeds.NWPS.data) as any[];
+  rows[0].name = "Reservoirs  Longview Reservoir";
+  rows[1].name = "Little Blue River (MO) near Lake City";
+  assert.deepEqual(card("creeks", { NWPS: { data: rows.slice(0, 2), checked_at: NOW } }).items.map((i) => i.name).sort(), ["Little Blue River near Lake City", "Longview Reservoir"]);
+});
+
 test("buses: only alerts in effect count, upcoming ones say when they start", () => {
   const c = card("buses");
   assert.equal(c.summary, "1 service alert in effect. 2 buses out on 1 route.");
@@ -75,10 +83,42 @@ test("buses: only alerts in effect count, upcoming ones say when they start", ()
 
 test("roads: both directions are one closure, and each state is counted", () => {
   const c = card("roads");
-  assert.equal(c.summary, "Closed or detoured: 1 road in Missouri and 2 in Kansas. 2 other work zones.");
-  assert.deepEqual(c.items[0], { name: "BENTON BLVD, MO", text: "Northbound and southbound closed, through Jun 6. Bridge replacement." });
-  assert.deepEqual(c.items[1], { name: "US 69, KS", text: "Closed, through Oct 1. US 69: Road closed." });
-  assert.equal(c.items[2].name, "Unnamed road, KS");
+  assert.equal(c.summary, "Closed or detoured: 1 road in Missouri and 1 in Kansas. 2 other work zones.");
+  assert.deepEqual(c.items[0], { name: "Benton Blvd, MO", text: "Northbound and southbound closed, through Jun 6, 2027. Bridge replacement." });
+  assert.deepEqual(c.items[1], { name: "US 69, KS", text: "Closed, through Oct 1, 2027." });
+  assert.equal(c.items.length, 2, "a detour on a road the feed never names has no row");
+});
+
+test("roads: names and work read like signs, from the forms both states send", () => {
+  const names: Array<[string[], string | null]> = [
+    [["67", "LINDBERGH BLVD", "US 67", "CST LINDBERGH BLVD"], "US 67 (Lindbergh Blvd)"],
+    [["49", "71", "US 71", "IS 49"], "I-49"],
+    [["94", "LEWIS AND CLARK TRAIL", "MO 94", "BK LEWIS AND CLARK TRAIL"], "MO 94"],
+    [["W", "RT W"], "Route W"],
+    [["10TH ST", "CST 10TH ST"], "10th St"],
+    [["S CHURCH ST"], "S Church St"],
+    [["IS70E TO RTHH", "RP IS70E TO RTHH"], "Ramp from I-70 east to Route HH"],
+    [["KS 7"], "K-7"],
+    [["I-135"], "I-135"],
+    [[""], null],
+    [["RP 12A TO B7"], null],
+  ];
+  for (const [raw, said] of names) assert.equal(roadName(raw), said, raw.join());
+  assert.equal(workWords("SIDEWALK/ADA IMPROVEMENTS", []), "Sidewalk/ADA improvements.");
+  assert.equal(workWords("Closed To Thru Traffic, Major Road Construction", []), "Closed to thru traffic, major road construction.");
+  assert.equal(workWords("US 69: Road closed.", ["US 69"]), "");
+  assert.equal(workWords("Bridge work at Quivira Rd", []), "Bridge work at Quivira Rd.");
+});
+
+test("roads: a Kansas detour takes its road from the event it belongs to, and a stand-in end date stays out", () => {
+  const event = (id: string, event_type: string, name: string, direction: string) => ({
+    id, event_type, road_names: [name], direction, description: "Closed To Thru Traffic, Major Road Construction",
+    start_date: "2026-08-19T00:00:00Z", end_date: "2030-08-19T10:45:30.520694Z", ends: [[-94.85, 38.95]],
+  });
+  const data = [event("CARS5-9124-D1", "detour", "", "northbound"), event("CARS5-9124-1", "work-zone", "KS 7", "northbound"), event("CARS5-9124-2", "work-zone", "KS 7", "southbound")];
+  assert.deepEqual(card("roads", { KDOT_ROADS: { data, checked_at: NOW } }).items.slice(1), [
+    { name: "K-7, KS", text: "Northbound and southbound closed. Closed to thru traffic, major road construction." },
+  ]);
 });
 
 test("roads: a state whose feed is down is named, not counted as zero", () => {

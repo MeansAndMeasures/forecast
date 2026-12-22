@@ -33,6 +33,7 @@ src/
     road_events.ts     MoDOT and KDOT work zones and closures, WZDx (context)
     cdc_ed.ts          CDC flu/COVID/RSV share of ER visits by county (context)
   metro.ts             the 11 metro counties, both states: the one list to edit; how far sources reach, what is near downtown
+  road_words.ts        road names and work descriptions as signs put them
   around.ts            plain-language "Around the metro" cards from the context sources
   credits.ts           credit for every feed and dataset, worded as its terms ask: the one list
   sources_page.ts      older /sources HTML, served only when web/ isn't built
@@ -122,6 +123,7 @@ npx wrangler d1 migrations apply forecast   # apply pending migrations
 | `NEXRAD_STATIONS` | both | optional; comma-separated station IDs (e.g. `KEAX,KTWX`) |
 | `NLDN_TOKEN`, `NLDN_ENDPOINT` | both | optional; subscription-gated lightning |
 | `PREDICTHQ_API_KEY` | both | optional; enables EVENTS source |
+| `RIDEKC_REGISTERED` | both | `1` once registered with RideKC for real-time data; turns on the bus feeds and card |
 | `EVENTS_TIMEZONE` | both | default `America/Chicago` |
 | `EVENTS_LOOKAHEAD_HOURS` | both | default `24` |
 | `PREDICTHQ_CATEGORIES`, `PREDICTHQ_LIMIT` | both | optional event query tuning |

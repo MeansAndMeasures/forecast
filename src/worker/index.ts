@@ -61,6 +61,8 @@ export interface Env {
   /** Optional NMS overrides, e.g. the staging endpoints. Default: production. */
   FAA_NMS_BASE_URL?: string;
   FAA_NMS_AUTH_URL?: string;
+  /** "1" once registered with RideKC for its real-time data. */
+  RIDEKC_REGISTERED?: string;
   /** Days of raw place_signals to keep. Unset/0 = never prune (rollup only). */
   PLACE_SIGNALS_RETENTION_DAYS?: string;
 }

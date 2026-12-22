@@ -13,6 +13,7 @@ import { ForecastLayer, NwsForecast, parseValidTime } from "./sources/nws_foreca
 import { FLOOD_LEVELS, NwpsGauge, currentGaugeReading, gaugeReading } from "./sources/nwps";
 import { RideKcAlert, RideKcVehicle, centralTimeMs, vehicleTimeMs } from "./sources/ridekc";
 import { RoadEvent, roadEventInEffect } from "./sources/road_events";
+import { roadName, workWords } from "./road_words";
 import { SOURCE_POLICIES } from "./source_policy";
 
 /** One feed's latest answer. `data` is null when there is none to stand on. */
@@ -34,6 +35,9 @@ const ZONE = "America/Chicago";
 const clock = (t: number) =>
   new Date(t).toLocaleString("en-US", { timeZone: ZONE, weekday: "short", hour: "numeric", minute: "2-digit" });
 const day = (t: number) => new Date(t).toLocaleDateString("en-US", { timeZone: ZONE, month: "short", day: "numeric" });
+const yearOf = (t: number) => new Date(t).toLocaleDateString("en-US", { timeZone: ZONE, year: "numeric" });
+/** "Jan 4", or "Aug 15, 2027" once it is another year. */
+const dayAndYear = (t: number, now: number) => (yearOf(t) === yearOf(now) ? day(t) : `${day(t)}, ${yearOf(t)}`);
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** "No reading since Tue 2:00 PM" for a feed that has gone quiet. */
 const noReading = (feed: FeedReading, what = "") => `No ${what}reading ${feed.checked_at ? `since ${clock(feed.checked_at)}` : "yet"}.`;
@@ -162,6 +166,9 @@ function weatherCard(feed: FeedReading, now: number): AroundCard {
 
 const FLOOD_WORDS = ["below flood stage", "near flood stage", "minor flooding", "moderate flooding", "major flooding"];
 
+/** "Reservoirs  Longview Reservoir" as "Longview Reservoir". */
+const gaugeName = (s: string) => sentence(s.replace(/\s+/g, " ").replace(/ \((MO|KS|KC)\)/, "").replace(/^Reservoirs /, "").replace(/^at /, "").trim());
+
 function creeksCard(feed: FeedReading, now: number): AroundCard {
   const gauges = (feed.data ?? []) as NwpsGauge[];
   const live = gauges.flatMap((g) => {
@@ -184,12 +191,12 @@ function creeksCard(feed: FeedReading, now: number): AroundCard {
   else if (parts.length === 0) parts.push(`Levels from ${count(live.length, "gauge")}.`);
 
   const items = live
-    .sort((a, b) => (b.r.flood ?? 0) - (a.r.flood ?? 0) || a.g.name.localeCompare(b.g.name))
+    .sort((a, b) => (b.r.flood ?? 0) - (a.r.flood ?? 0) || gaugeName(a.g.name).localeCompare(gaugeName(b.g.name)))
     .map(({ g, r }) => {
       const ahead = gaugeReading(g.status.forecast);
       const rising = ahead && ahead.at > now && (ahead.flood ?? 0) > (r.flood ?? 0);
       return {
-        name: g.name,
+        name: gaugeName(g.name),
         text: [
           `${r.level} ${r.unit}`,
           ...(r.flood === null ? [] : [FLOOD_WORDS[r.flood]]),
@@ -244,23 +251,33 @@ function busesCard(alerts: FeedReading, vehicles: FeedReading, now: number): Aro
 
 // ── Roads ──────────────────────────────────────────────────────────────────
 
-const closesRoad = (e: RoadEvent) => e.vehicle_impact === "all-lanes-closed" || e.event_type === "detour";
+const closesRoad = (e: RoadEvent) =>
+  e.vehicle_impact === "all-lanes-closed" || e.event_type === "detour" || /\b(road closed|closed to thru traffic)\b/i.test(e.description ?? "");
 
-/** One row per road and state: both directions of a closure are one closure to a driver. */
-function closuresByRoad(events: RoadEvent[], state: string): { name: string; text: string }[] {
+/** KDOT files a detour with no road name beside the event that names it: CARS5-9124-D1 beside CARS5-9124-1. */
+const eventGroup = (id: string) => id.match(/^(CARS\d*-\d+)/)?.[1] ?? id;
+/** An end this far out is the feed's stand-in for "no end set". */
+const OPEN_ENDED = 3 * 365 * 24 * HOUR;
+
+/** One row per road and state: both directions of a closure are one closure to a driver. A road nobody named gets no row. */
+function closuresByRoad(events: RoadEvent[], all: RoadEvent[], state: string, now: number): { name: string; text: string }[] {
+  const named = new Map<string, string>();
+  for (const e of all) {
+    const name = roadName(e.road_names);
+    if (name) named.set(eventGroup(e.id), name);
+  }
   const roads = new Map<string, RoadEvent[]>();
   for (const e of events) {
-    const name = e.road_names.map((n) => n.trim()).find(Boolean) ?? "Unnamed road";
-    const key = name === "Unnamed road" ? `${name} ${e.id}` : name;
-    roads.set(key, [...(roads.get(key) ?? []), e]);
+    const name = roadName(e.road_names) ?? named.get(eventGroup(e.id));
+    if (name) roads.set(name, [...(roads.get(name) ?? []), e]);
   }
-  return [...roads.entries()].map(([key, rows]) => {
+  return [...roads.entries()].map(([name, rows]) => {
     const directions = [...new Set(rows.map((e) => e.direction ?? "").filter((d) => /bound$/.test(d)))];
-    const closed = rows.some((e) => e.vehicle_impact === "all-lanes-closed");
-    const ends = rows.map((e) => Date.parse(e.end_date ?? "")).filter(Number.isFinite);
-    const lead = [`${directions.length ? `${listWords(directions)} ` : ""}${closed ? "closed" : "detour"}`, ...(ends.length ? [`through ${day(Math.max(...ends))}`] : [])];
-    const detail = clip(rows.find((e) => e.description)?.description);
-    return { name: `${key.startsWith("Unnamed road") ? "Unnamed road" : key}, ${state}`, text: `${sentence(lead.join(", "))}.${detail ? ` ${detail}` : ""}` };
+    const shut = rows.some((e) => e.event_type !== "detour");
+    const ends = rows.map((e) => Date.parse(e.end_date ?? "")).filter((t) => Number.isFinite(t) && t < now + OPEN_ENDED);
+    const lead = [`${directions.length ? `${listWords(directions)} ` : ""}${shut ? "closed" : "detour"}`, ...(ends.length ? [`through ${dayAndYear(Math.max(...ends), now)}`] : [])];
+    const detail = clip(rows.map((e) => workWords(e.description, e.road_names)).find(Boolean));
+    return { name: `${name}, ${state}`, text: `${sentence(lead.join(", "))}.${detail ? ` ${detail}` : ""}` };
   });
 }
 
@@ -270,7 +287,7 @@ function roadsCard(mo: FeedReading, ks: FeedReading, now: number): AroundCard {
     { name: "Kansas", short: "KS", feed: ks },
   ].map((s) => {
     const live = ((s.feed.data ?? []) as RoadEvent[]).filter((e) => roadEventInEffect(e, now));
-    return { ...s, closures: closuresByRoad(live.filter(closesRoad), s.short), other: live.filter((e) => !closesRoad(e)).length };
+    return { ...s, closures: closuresByRoad(live.filter(closesRoad), live, s.short, now), other: live.filter((e) => !closesRoad(e)).length };
   });
   const known = states.filter((s) => s.feed.data !== null);
   const other = known.reduce((n, s) => n + s.other, 0);
@@ -354,13 +371,13 @@ function erCard(feed: FeedReading, now: number): AroundCard {
 
 const MISSING: FeedReading = { data: null, checked_at: null };
 
-/** The five cards, always in the same order, from whatever the feeds last said. */
+/** The cards, always in the same order, from whatever the feeds last said. The bus card needs its feeds turned on. */
 export function buildAround(feeds: Record<string, FeedReading | undefined>, now: number): AroundCard[] {
   const feed = (name: string) => feeds[name] ?? MISSING;
   return [
     weatherCard(feed("NWS_FORECAST"), now),
     roadsCard(feed("MODOT_ROADS"), feed("KDOT_ROADS"), now),
-    busesCard(feed("RIDEKC_ALERTS"), feed("RIDEKC_VEHICLES"), now),
+    ...(feeds.RIDEKC_ALERTS || feeds.RIDEKC_VEHICLES ? [busesCard(feed("RIDEKC_ALERTS"), feed("RIDEKC_VEHICLES"), now)] : []),
     creeksCard(feed("NWPS"), now),
     erCard(feed("CDC_ED_VISITS"), now),
   ];

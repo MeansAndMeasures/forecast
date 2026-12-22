@@ -51,6 +51,7 @@ export function assemblePublicField(input: AssembleInput): PublicField {
   const alerts = readAlerts(records("NWS_ALERTS"), now, evidence);
   const stations = readStations(records("METAR"), now, place, evidence);
   const air = readAir(records("AIRNOW"), now, evidence);
+  const coverage = sources.map((s) => coverageOf(s, health.get(s)!));
   const alertHealth = health.get("NWS_ALERTS");
   const fires = records("FIRMS");
   return {
@@ -66,8 +67,8 @@ export function assemblePublicField(input: AssembleInput): PublicField {
     fires: health.has("FIRMS")
       ? occurrenceCount(health.get("FIRMS")!, (fires?.data ?? []).filter((r) => assessRecord("FIRMS", r, fires!.fetched_at, now).usable_now).length)
       : null,
-    around: covered ? buildAround(feeds, now) : [],
-    coverage: sources.map((s) => coverageOf(s, health.get(s)!)),
+    around: covered ? buildAround(feeds, now).filter((c) => c.sources.some((s) => coverage.some((x) => x.source === s && x.state !== "off"))) : [],
+    coverage,
     evidence,
   };
 }
@@ -88,7 +89,7 @@ function summarize(alerts: Alert[], stations: StationReading[]): string {
     ...alerts.slice(0, 1).map((a) => a.headline),
     ...(at ? [[`${at.temperature_f}°F ${at.name}`, at.sky?.toLowerCase(), at.wind && `wind ${at.wind}`].filter(Boolean).join(", ")] : []),
   ];
-  return parts.length ? `${parts.join(". ")}.` : "Kansas City weather, air, roads, buses and parks.";
+  return parts.length ? `${parts.join(". ")}.` : "Kansas City weather, air, roads and parks.";
 }
 
 // ── Current conditions ─────────────────────────────────────────────────────

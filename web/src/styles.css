@@ -52,6 +52,8 @@ strong { font-weight: 600; }
 .note { font: 400 var(--body-size) / 1.4 var(--hand); color: var(--secondary); }
 .quiet { color: var(--secondary); }
 .data { font: 400 0.9375rem / 1.5 var(--data); }
+td .data { white-space: nowrap; }
+th .data { overflow-wrap: anywhere; }
 .bar { height: 6px; background: var(--gold); width: min(100%, 420px); }
 
 .action { font: 600 1.375rem / 1.3 var(--hand); color: var(--action); background: transparent; border: 1px solid currentColor; border-radius: 0.125em; padding: 8px 16px; min-height: 44px; cursor: pointer; }
@@ -116,7 +118,7 @@ tbody th, td { border-top: 1px solid var(--hair); padding: 9px 20px 9px 0; verti
 
 .foot { margin-top: clamp(36px, 5vw, 60px); border-top: 1px solid var(--hair); padding: 28px var(--gutter) 40px; color: var(--secondary); }
 .foot > * + * { margin-top: 18px; }
-.sitemap { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 20px 28px; }
+.sitemap { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 20px 24px; }
 .sitemap ul { list-style: none; margin: 6px 0 0; padding: 0; }
 .sitemap a { display: inline-block; padding: 4px 0; }
 

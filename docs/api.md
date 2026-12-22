@@ -137,15 +137,15 @@ The public sources page (HTML): the credit for each feed that is running and for
 
 The field for one location, built for this request: Forecast's own area by default, or `?lat=&lon=&radius=` for another. The sources in the hourly collation are fetched live, except that AirNow for the metro is read from storage. Context sources (`docs/sources.md`) are read from storage and appear in `sources` and `around`, not in `snapshots`; their records are at `/snapshots/{SOURCE}`.
 
-`around` holds the five "Around the metro" cards, in a fixed order, and is empty outside the metro:
+`around` holds the "Around the metro" cards, in a fixed order; `buses` is there once `RIDEKC_REGISTERED` is set. It is empty outside the metro:
 
 ```json
 {
   "topic": "roads",
   "title": "Road closures",
   "basis": "reported",
-  "summary": "Closed or detoured: 1 road in Missouri and 2 in Kansas. 1 other work zone.",
-  "items": [{ "name": "US 69, KS", "text": "Closed, through Oct 1. US 69: Road closed." }],
+  "summary": "Closed or detoured: 1 road in Missouri and 1 in Kansas. 1 other work zone.",
+  "items": [{ "name": "US 69, KS", "text": "Closed, through Oct 1, 2027." }],
   "checked_at": 1797980400000,
   "sources": ["MODOT_ROADS", "KDOT_ROADS"]
 }

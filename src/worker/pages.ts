@@ -5,11 +5,11 @@
 import { h } from "preact";
 import { renderToString } from "preact-render-to-string";
 import type { FeedReading } from "../around";
-import { buildTransientField, FieldLocation, StoredReader } from "../field";
+import { buildFieldContext, buildTransientField, FieldLocation, StoredReader } from "../field";
 import { assemblePublicField, StoredBatch } from "../public/assemble";
 import type { PublicField } from "../public/contract";
 import { Page } from "../pages/page";
-import { PAGES } from "../pages/shell";
+import { PAGES, siteMap } from "../pages/shell";
 import type { PageData } from "../pages/state";
 import { registry } from "../sources/registry";
 import { SourceRunRecord } from "../source_health";
@@ -26,7 +26,8 @@ export async function currentPublicField(
   now: number,
 ): Promise<PublicField> {
   const core = registry.filter((s) => !s.context);
-  const context = registry.filter((s) => s.context).map((s) => s.name);
+  const ctx = buildFieldContext(location, vars);
+  const context = registry.filter((s) => s.context && s.isEnabled(ctx)).map((s) => s.name);
   const [runRows, answers] = await Promise.all([listSourceRuns(db).catch((): SourceRunRecord[] => []), stored(context)]);
   const runs = new Map<string, SourceRunRecord>(runRows.map((r) => [r.source, r]));
   let batches: Record<string, StoredBatch | null>;
@@ -76,7 +77,7 @@ const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;
 export async function renderPage(assets: Fetcher, url: URL, data: PageData): Promise<string | null> {
   const res = await assets.fetch(new Request(new URL("/index.html", url)));
   if (!res.ok) return null;
-  const { path, title } = PAGES.find((p) => p.path === url.pathname)!;
+  const { path, title } = siteMap(data.field).find((p) => p.path === url.pathname)!;
   const first = JSON.stringify({ path, ...data }).replace(/</g, "\\u003c");
   // Replacements are functions so a "$" in a reading is never a pattern.
   return (await res.text())

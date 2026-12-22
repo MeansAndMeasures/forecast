@@ -1,16 +1,34 @@
 import type { ComponentChildren } from "preact";
+import type { PublicField } from "../public/contract";
 import type { PageProps } from "./state";
 
-/** The site map: every page, what's on it, and the menu and footer drawn from it. */
-export const PAGES = [
-  { path: "/", name: "Today", title: "Kansas City today", parts: [["Next few days", "days"], ["Around town", "around"]] },
-  { path: "/weather", name: "Weather", title: "Kansas City weather", parts: [["Alerts", "alerts"], ["Next few days", "days"], ["By county", "counties"], ["Weather stations", "stations"], ["Creeks and rivers", "creeks"]] },
-  { path: "/air", name: "Air and health", title: "Kansas City air and health", parts: [["Air quality", "quality"], ["Fires", "fires"], ["Flu, COVID and RSV", "er"]] },
-  { path: "/roads", name: "Roads and buses", title: "Kansas City roads and buses", parts: [["Roads", "roads"], ["Buses", "buses"]] },
+type On = (field: PublicField) => boolean;
+type PageDef = { path: string; name: string; title: string; parts: Array<[name: string, id: string, on?: On]> };
+const card = (topic: string): On => (f) => f.around.some((c) => c.topic === topic);
+/** A feed that is switched off has no section, no menu entry and no row. */
+export const isOn = (f: PublicField | null, source: string) => f?.coverage.some((c) => c.source === source && c.state !== "off") ?? false;
+const feed = (source: string): On => (f) => isOn(f, source);
+
+/** Every page and what can be on it. */
+export const PAGES: PageDef[] = [
+  { path: "/", name: "Today", title: "Kansas City today", parts: [["Next few days", "days", (f) => f.forecast !== null], ["Around town", "around"]] },
+  { path: "/weather", name: "Weather", title: "Kansas City weather", parts: [["Alerts", "alerts", feed("NWS_ALERTS")], ["Next few days", "days", (f) => f.forecast !== null], ["By county", "counties", card("weather")], ["Weather stations", "stations", feed("METAR")], ["Creeks and rivers", "creeks", card("creeks")]] },
+  { path: "/air", name: "Air and health", title: "Kansas City air and health", parts: [["Air quality", "quality", feed("AIRNOW")], ["Fires", "fires", feed("FIRMS")], ["Flu, COVID and RSV", "er", card("er_visits")]] },
+  { path: "/roads", name: "Roads", title: "Kansas City roads", parts: [["Road closures", "roads", card("roads")], ["Buses", "buses", card("buses")]] },
   { path: "/parks", name: "Parks", title: "Kansas City parks", parts: [["All parks", "all"], ["Shade by neighborhood", "shade"]] },
   { path: "/data", name: "Data", title: "Forecast data", parts: [["Feeds", "feeds"], ["Signals", "signals"], ["API", "api"]] },
   { path: "/sources", name: "Sources", title: "Forecast sources", parts: [] },
 ];
+
+/** The site map as it stands: the menu, footer and page names, drawn from what is on now. */
+export function siteMap(field: PublicField | null): PageDef[] {
+  const buses = field !== null && card("buses")(field);
+  return PAGES.map((p) => ({
+    ...p,
+    ...(p.path === "/roads" && buses ? { name: "Roads and buses", title: "Kansas City roads and buses" } : {}),
+    parts: p.parts.filter(([, , on]) => !on || (field !== null && on(field))),
+  }));
+}
 const MM = "https://meansandmeasures.com";
 
 export type Link = [name: string, href: string];
@@ -75,7 +93,8 @@ function Place({ field, near, live }: PageProps) {
   );
 }
 
-export function Shell({ path, children }: { path: string; children: ComponentChildren }) {
+export function Shell({ path, field, children }: { path: string; field: PublicField | null; children: ComponentChildren }) {
+  const pages = siteMap(field);
   return (
     <>
       <a class="skip" href="#main">Skip to main content</a>
@@ -86,13 +105,13 @@ export function Shell({ path, children }: { path: string; children: ComponentChi
           <a href="/">Forecast</a>
         </div>
         <nav class="pages ui" aria-label="Main">
-          {PAGES.map((p) => <a key={p.path} href={p.path} aria-current={p.path === path ? "page" : undefined}>{p.name}</a>)}
+          {pages.map((p) => <a key={p.path} href={p.path} aria-current={p.path === path ? "page" : undefined}>{p.name}</a>)}
         </nav>
       </header>
       <main id="main">{children}</main>
       <footer class="foot ui">
         <nav class="sitemap" aria-label="Site map">
-          {PAGES.map((p) => (
+          {pages.map((p) => (
             <div key={p.path}>
               <a href={p.path}><strong>{p.name}</strong></a>
               {p.parts.length > 0 && <ul>{p.parts.map(([name, id]) => <li key={id}><a href={`${p.path}#${id}`}>{name}</a></li>)}</ul>}

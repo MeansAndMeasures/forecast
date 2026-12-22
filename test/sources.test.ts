@@ -5,7 +5,7 @@ import { airnowReadings, airnowUrl, parseAirNowBody } from "../src/sources/airno
 import { newestVolume } from "../src/sources/nexrad";
 
 test("METAR bbox is rounded to four decimals", () => {
-  const bbox = metarBbox(39.0997, -94.5786, 30);
+  const bbox = metarBbox({ lat: 39.0997, lon: -94.5786, radiusMiles: 30 });
   for (const part of bbox.split(",")) assert.match(part, /^-?\d+\.\d{4}$/);
   const [south, west, north, east] = bbox.split(",").map(Number);
   assert.ok(south < 39.0997 && north > 39.0997 && west < -94.5786 && east > -94.5786);

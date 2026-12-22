@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { inRequest, requestCircle } from "../metro";
 import { Source, SourceContext, boundsFrom } from "./types";
 
 export const EventObservationSchema = z.object({
@@ -76,7 +77,7 @@ export const eventsSource: Source<EventObservation> = {
     if (!parsed.success) {
       throw new Error(JSON.stringify(parsed.error.format(), null, 2));
     }
-    return parsed.data;
+    return parsed.data.filter((e) => inRequest(ctx, e.lat, e.lon));
   },
   observedAt(data) {
     return boundsFrom(data, (o) => epochSeconds(o.starts_at));
@@ -97,7 +98,8 @@ async function fetchPredictHq(ctx: SourceContext): Promise<EventObservation[]> {
   url.searchParams.set("active.tz", ctx.env.EVENTS_TIMEZONE ?? "America/Chicago");
   url.searchParams.set("category", categories);
   url.searchParams.set("country", "US");
-  url.searchParams.set("within", `${ctx.radiusMiles}mi@${ctx.lat},${ctx.lon}`);
+  const circle = requestCircle(ctx);
+  url.searchParams.set("within", `${circle.radiusMiles}mi@${circle.lat},${circle.lon}`);
   url.searchParams.set("limit", String(limit));
   url.searchParams.set("sort", "-local_rank,-rank,start");
 

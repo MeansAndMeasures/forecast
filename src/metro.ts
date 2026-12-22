@@ -91,3 +91,75 @@ export function countiesInGeocode(geocode: { UGC?: string[]; SAME?: string[] } |
   const same = new Set(geocode?.SAME ?? []);
   return METRO_COUNTIES.filter((c) => ugc.has(c.zone) || ugc.has(nwsCountyCode(c)) || same.has(`0${c.fips}`));
 }
+
+// ── How far a source reaches ───────────────────────────────────────────────
+
+type Around = { lat: number; lon: number; radiusMiles: number };
+type Request = Around & { scope?: "area" | "point" };
+
+/** Forecast's own field is the whole metro; a person's chosen spot is a radius around it. */
+export function coversMetro(ctx: Request): boolean {
+  return ctx.scope === "area" && inMetro(ctx);
+}
+
+function radiusBox(at: Around): [number, number, number, number] {
+  const dLat = at.radiusMiles / 69;
+  const dLon = at.radiusMiles / (69 * Math.cos((at.lat * Math.PI) / 180));
+  return [at.lon - dLon, at.lat - dLat, at.lon + dLon, at.lat + dLat];
+}
+
+/** The box to ask a feed for: west, south, east, north. */
+export function requestBox(ctx: Request): [number, number, number, number] {
+  const home = radiusBox(ctx);
+  if (!coversMetro(ctx)) return home;
+  const metro = metroBounds();
+  return [Math.min(home[0], metro[0]), Math.min(home[1], metro[1]), Math.max(home[2], metro[2]), Math.max(home[3], metro[3])];
+}
+
+/** The circle to ask a feed for, when it takes a point and a radius. */
+export function requestCircle(ctx: Request): Around {
+  if (!coversMetro(ctx)) return { lat: ctx.lat, lon: ctx.lon, radiusMiles: ctx.radiusMiles };
+  const [west, south, east, north] = requestBox(ctx);
+  const lat = (south + north) / 2;
+  const lon = (west + east) / 2;
+  // The corners nearest the equator are the farthest out.
+  return { lat, lon, radiusMiles: Math.ceil(milesBetween(lat, lon, south, west)) };
+}
+
+/**
+ * Whether something a feed returned belongs to the request. The metro box and
+ * circle spill into neighboring counties; this trims them back to the metro
+ * counties plus the home radius. A record with no position stays.
+ */
+export function inRequest(ctx: Request, lat: number | undefined, lon: number | undefined): boolean {
+  if (!coversMetro(ctx) || lat === undefined || lon === undefined) return true;
+  return inMetroCounty(lat, lon) || inBox(radiusBox(ctx), lat, lon);
+}
+
+function inBox([west, south, east, north]: [number, number, number, number], lat: number, lon: number): boolean {
+  return lon >= west && lon <= east && lat >= south && lat <= north;
+}
+
+/**
+ * The rows near downtown, out of a metro-wide batch.
+ *
+ * Anything that averages, counts toward a fixed scale, or speaks for downtown
+ * reads these, so an airport or monitor 45 miles out never stands in for it.
+ * A row is placed by its coordinates, else by the county in an air monitor's
+ * site ID, else by the counties an alert names; a row with none of them stays.
+ */
+export function nearRows(rows: unknown[], near: Around | undefined): unknown[] {
+  if (!near) return rows;
+  const box = radiusBox(near);
+  const countyNear = (c: MetroCounty) => inBox(box, c.lat, c.lon);
+  return rows.filter((row) => {
+    const r = (row ?? {}) as Record<string, unknown>;
+    const lat = r.lat ?? r.latitude;
+    const lon = r.lon ?? r.longitude;
+    if (typeof lat === "number" && typeof lon === "number") return inBox(box, lat, lon);
+    const site = METRO_COUNTIES.find((c) => String(r.siteID ?? "").startsWith(c.fips));
+    if (site) return countyNear(site);
+    const alerted = countiesInGeocode(r.geocode as Parameters<typeof countiesInGeocode>[0]);
+    return alerted.length === 0 || alerted.some(countyNear);
+  });
+}

@@ -5,6 +5,7 @@ import { registry } from "./sources/registry";
 import { AnySource, Snapshot, SourceContext } from "./sources/types";
 import { alertWhat, NwsAlertSchema } from "./sources/nws_alerts";
 import { AroundCard, FeedReading, buildAround } from "./around";
+import { coversMetro } from "./metro";
 
 export type FieldLocationSource = "default" | "query" | "browser";
 
@@ -52,7 +53,7 @@ export type TransientField = {
   snapshots: Record<string, Snapshot<unknown>>;
 };
 
-/** A context source's last stored answer, as the Worker reads it from D1. */
+/** A source's last stored answer, as the Worker reads it from D1. */
 export type StoredAnswer = {
   status: "ok" | "empty" | "error";
   snapshot: Snapshot<unknown> | null;
@@ -121,7 +122,10 @@ export async function buildTransientField(
   const ctx = buildFieldContext(location, env);
   const feeds: Record<string, FeedReading> = {};
   const context = sources.filter((s) => s.context && s.isEnabled(ctx));
-  const answers = stored && context.length ? await stored(context.map((s) => s.name)) : {};
+  const fromStorage = new Set(
+    stored ? sources.filter((s) => s.isEnabled(ctx) && (s.context || (s.metroFromStorage && coversMetro(ctx)))).map((s) => s.name) : [],
+  );
+  const answers = stored && fromStorage.size ? await stored([...fromStorage]) : {};
   const sourceResults: FieldSourceResult[] = [];
   const snapshots: Record<string, Snapshot<unknown>> = {};
 
@@ -131,10 +135,11 @@ export async function buildTransientField(
         sourceResults.push({ name: src.name, status: "disabled", record_count: 0 });
         return;
       }
-      if (src.context && stored) {
+      if (fromStorage.has(src.name)) {
         const a = answers[src.name];
         const snap = a?.status === "ok" ? a.snapshot : null;
         const checked = a?.checked_at ?? undefined;
+        if (snap && !src.context) snapshots[src.name] = snap;
         feeds[src.name] = { data: snap ? snap.data : a?.status === "empty" ? [] : null, checked_at: a?.checked_at ?? null };
         sourceResults.push({
           name: src.name,
@@ -209,6 +214,7 @@ export async function buildTransientField(
           ),
         },
         (name) => snapshots[name] ?? null,
+        { near: coversMetro(ctx) ? ctx : undefined },
       )
     : [];
 
@@ -307,7 +313,7 @@ function summarizeNwsAlerts(data: unknown[]): PlainObservation[] {
 }
 
 function summarizeMetar(data: unknown[]): PlainObservation[] {
-  return data.slice(0, 8).map((row) => {
+  return data.slice(0, 20).map((row) => {
     const o = row as {
       icaoId?: string;
       name?: string;
@@ -341,7 +347,7 @@ function summarizeMetar(data: unknown[]): PlainObservation[] {
 function summarizeAirNow(data: unknown[]): PlainObservation[] {
   return airnowReadings(data).map((o) => ({
     source: "AIRNOW",
-    title: `${o.parameter || "AQI"} in ${o.area || "area"}${o.state ? `, ${o.state}` : ""}`,
+    title: `${o.parameter || "AQI"} ${o.site ? `at ${o.site}` : `in ${o.area || "area"}`}${o.state ? `, ${o.state}` : ""}`,
     summary: `AQI ${o.aqi} (${o.category.Name}).`,
     severity: o.aqi > 100 ? "alert" : o.aqi > 50 ? "watch" : "ok",
     details: { category: o.category, ...(o.site ? { site: o.site } : {}) },
@@ -355,7 +361,7 @@ function summarizeFirms(data: unknown[]): PlainObservation[] {
     {
       source: "FIRMS",
       title: "Active fire detections",
-      summary: `${data.length} detection(s) in the selected radius${maxFrp !== undefined ? `; max FRP ${maxFrp}` : ""}.`,
+      summary: `${data.length} detection(s)${maxFrp !== undefined ? `; max FRP ${maxFrp}` : ""}.`,
       severity: data.length > 0 ? "watch" : "ok",
     },
   ];

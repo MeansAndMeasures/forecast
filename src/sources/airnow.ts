@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { METRO_COUNTIES, coversMetro } from "../metro";
 import { Source, SourceContext, boundsFrom } from "./types";
 
 /**
@@ -243,20 +244,49 @@ function epochSeconds(o: AirNowObservation): number {
   return (r && airnowObservedAtSeconds(r)) ?? Math.floor(Date.now() / 1000);
 }
 
+async function closestMonitors(lat: number, lon: number, key: string): Promise<AirNowObservation[]> {
+  const res = await fetch(airnowUrl(lat, lon, key));
+  if (!res.ok) {
+    // Never echo the URL: it carries the API key.
+    throw new Error(`AirNow fetch failed: ${res.status} ${res.statusText}`);
+  }
+  return parseAirNowBody(await res.json());
+}
+
+/**
+ * The service answers a point with the closest monitor for each pollutant, so
+ * the metro is asked once per county. Counties share monitors, and one outside
+ * the metro can be the closest: each monitor counts once, and only when its
+ * site ID, which starts with the county's FIPS code, is in the metro.
+ */
+async function metroMonitors(ctx: SourceContext): Promise<AirNowObservation[]> {
+  const points = [ctx, ...METRO_COUNTIES.filter((c) => c.lat !== ctx.lat || c.lon !== ctx.lon)];
+  const answers = await Promise.allSettled(points.map((p) => closestMonitors(p.lat, p.lon, ctx.env.AIRNOW_API_KEY!)));
+  const rows = answers.flatMap((a) => (a.status === "fulfilled" ? a.value : []));
+  const failed = answers.find((a) => a.status === "rejected") as PromiseRejectedResult | undefined;
+  if (rows.length === 0 && failed) throw failed.reason;
+  const seen = new Set<string>();
+  return rows.filter((row) => {
+    const site = String((row as { siteID?: unknown }).siteID ?? "");
+    if (site && !METRO_COUNTIES.some((c) => site.startsWith(c.fips))) return false;
+    const r = row as Record<string, unknown>;
+    const key = [site || (r.siteName ?? r.reportingAreaName ?? r.ReportingArea), r.parameterName ?? r.ParameterName].join("|");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export const airnowSource: Source<AirNowObservation> = {
   name: "AIRNOW",
+  metroFromStorage: true,
   cadenceMs: 5 * 60 * 1000,
   schema: AirNowResponseSchema,
   isEnabled(ctx: SourceContext) {
     return Boolean(ctx.env.AIRNOW_API_KEY);
   },
   async fetch(ctx: SourceContext) {
-    const res = await fetch(airnowUrl(ctx.lat, ctx.lon, ctx.env.AIRNOW_API_KEY!));
-    if (!res.ok) {
-      // Never echo the URL: it carries the API key.
-      throw new Error(`AirNow fetch failed: ${res.status} ${res.statusText}`);
-    }
-    return parseAirNowBody(await res.json());
+    return coversMetro(ctx) ? metroMonitors(ctx) : closestMonitors(ctx.lat, ctx.lon, ctx.env.AIRNOW_API_KEY!);
   },
   observedAt(data) {
     return boundsFrom(data, epochSeconds);

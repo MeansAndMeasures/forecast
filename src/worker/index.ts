@@ -18,6 +18,7 @@ import { collate } from "./collate";
 import { knownSourceNames, registry, sourceNames } from "../sources/registry";
 import { AnySource, SourceContext } from "../sources/types";
 import { deriveLatents } from "../latents";
+import { coversMetro, nearRows } from "../metro";
 import { deriveParkCrowding, hottestTempF, tierOf } from "../parks";
 import { loadKcParks } from "../places";
 import { renderCrowdcastHtml } from "../crowdcast_page";
@@ -105,7 +106,8 @@ async function buildCrowdcastResponse(env: Env) {
     latestSnapshot(env.DB, "NWS_ALERTS"),
     latestSnapshot(env.DB, "METAR"),
   ]);
-  const activeHeat = nwsAlerts ? activeHeatAlert(nwsAlerts.data) : undefined;
+  const near = nearDowntown(env);
+  const activeHeat = nwsAlerts ? activeHeatAlert(nearRows(nwsAlerts.data, near)) : undefined;
   // Must read the RUNTIME registry (measured when available), not the seed —
   // otherwise every measured park renders as a bare slug with no HOLC grade.
   const byId = new Map(loadKcParks().map((p) => [p.id, p]));
@@ -132,7 +134,7 @@ async function buildCrowdcastResponse(env: Env) {
   return {
     generated_at: rows.length > 0 ? rows[0].ts : Date.now(),
     location: "Kansas City area",
-    temperatureF: metar ? hottestTempF(metar.data) : undefined,
+    temperatureF: metar ? hottestTempF(nearRows(metar.data, near)) : undefined,
     heatAlert: Boolean(activeHeat),
     heatAlertEvent: activeHeat?.event,
     calibrated: rows.some((r) => r.foot_traffic !== undefined && r.foot_traffic !== null),
@@ -244,6 +246,12 @@ function buildContext(env: Env): SourceContext {
   };
 }
 
+/** The circle the parks and combined signals speak for, out of metro-wide snapshots. */
+function nearDowntown(env: Env): SourceContext | undefined {
+  const ctx = buildContext(env);
+  return coversMetro(ctx) ? ctx : undefined;
+}
+
 type SourceOutcome = { name: string; status: SourceRunStatus; count: number; error?: string; observedAt?: number | null };
 
 async function runSource(db: D1Database, src: AnySource, ctx: SourceContext, now: number): Promise<SourceOutcome> {
@@ -272,6 +280,7 @@ async function runSource(db: D1Database, src: AnySource, ctx: SourceContext, now
 export async function runTick(env: Env): Promise<void> {
   const ctx = buildContext(env);
   const now = Date.now();
+  const near = nearDowntown(env);
 
   // Context sources keep their own pace; everything else is asked every tick.
   const runs = await listSourceRuns(env.DB).catch(() => []);
@@ -304,8 +313,8 @@ export async function runTick(env: Env): Promise<void> {
   try {
     const metarSnap = await latestSnapshot(env.DB, "METAR");
     const nwsAlerts = await latestSnapshot(env.DB, "NWS_ALERTS");
-    const temperatureF = metarSnap ? hottestTempF(metarSnap.data) : undefined;
-    const heatAlert = Boolean(nwsAlerts && activeHeatAlert(nwsAlerts.data, now));
+    const temperatureF = metarSnap ? hottestTempF(nearRows(metarSnap.data, near)) : undefined;
+    const heatAlert = Boolean(nwsAlerts && activeHeatAlert(nearRows(nwsAlerts.data, near), now));
     const cast = deriveParkCrowding(loadKcParks(), { now, temperatureF, heatAlert });
     for (const p of cast.parks) {
       await appendPlaceSignal(env.DB, {
@@ -343,7 +352,7 @@ export async function runTick(env: Env): Promise<void> {
     Object.keys(c.sources).map(async (name) => [name, await latestSnapshot(env.DB, name)] as const),
   );
   const snapshotCache = new Map(lookups);
-  const latents = deriveLatents(c, (name) => snapshotCache.get(name) ?? null);
+  const latents = deriveLatents(c, (name) => snapshotCache.get(name) ?? null, { near });
 
   for (const l of latents) {
     await appendLatent(env.DB, {

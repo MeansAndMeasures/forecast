@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { NotamRecord, NotamRecordSchema, epochSeconds } from "../notam-schema";
+import { inRequest, requestCircle } from "../metro";
 import { Source, SourceContext } from "./types";
 
 /**
@@ -232,7 +233,8 @@ export function nmsNotamsUrl(cfg: NmsConfig, lat: number, lon: number, radiusMil
 }
 
 export async function fetchNmsNotams(cfg: NmsConfig, ctx: SourceContext, now = Date.now()): Promise<NotamRecord[]> {
-  const url = nmsNotamsUrl(cfg, ctx.lat, ctx.lon, ctx.radiusMiles);
+  const circle = requestCircle(ctx);
+  const url = nmsNotamsUrl(cfg, circle.lat, circle.lon, circle.radiusMiles);
   const request = async (token: string) =>
     fetch(url, {
       headers: { Authorization: `Bearer ${token}`, nmsResponseFormat: "GEOJSON", Accept: "application/json" },
@@ -243,7 +245,7 @@ export async function fetchNmsNotams(cfg: NmsConfig, ctx: SourceContext, now = D
     res = await request(await bearerToken(cfg, now, true));
   }
   if (!res.ok) throw new Error(`NMS NOTAM request failed: ${res.status} ${res.statusText}`);
-  return parseNmsBody(await res.json());
+  return parseNmsBody(await res.json()).filter((n) => inRequest(ctx, n.lat, n.lon));
 }
 
 export const notamSource: Source<NotamRecord> = {

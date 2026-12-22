@@ -47,7 +47,16 @@ Context sources cover the metro counties in `src/metro.ts`, whatever `RADIUS_MIL
 
 `METRO_COUNTIES` in `src/metro.ts` is the one list: Jackson, Clay, Platte, Cass, Ray, Clinton and Lafayette in Missouri; Johnson, Wyandotte, Leavenworth and Miami in Kansas. Changing it changes every source below, the alerts and the page. Each entry needs a FIPS code, the NWS forecast zone, a point in the main town, and the bounds from Census TIGERweb.
 
-Two feeds have nothing for some of them: RideKC runs in the seven inner counties, not Ray, Clinton, Lafayette or Miami, and no gauge stands in Clinton County.
+Coverage has these gaps: RideKC runs in the seven inner counties; no gauge stands in Clinton County; no airport in Ray, Lafayette or Miami reports weather.
+
+### Reach
+
+For Forecast's own area, every source asks for all the metro counties plus the `RADIUS_MILES` home circle, and rows outside both are dropped. `requestBox`, `requestCircle` and `inRequest` in `src/metro.ts` do this from the county list. A request for one spot (`?lat=&lon=&radius=`) still gets a radius around that spot.
+
+Signals split the same batch two ways:
+
+- **Metro-wide**: lowest visibility, peak AQI, fire detections, lightning count. The summary names the station or site, or how far the closest fire is from downtown.
+- **Near downtown** (`nearRows`, within `RADIUS_MILES`): everything that averages or combines sources, event presence, airspace notices, and the park board's temperature and heat alert. A station 45 miles out never stands in for downtown.
 
 ---
 
@@ -76,7 +85,7 @@ Surface aviation weather observations.
 
 - **Endpoint**: `https://aviationweather.gov/api/data/metar?bbox={S,W,N,E}&format=json`
 - **Authentication**: none; requests carry a `User-Agent`, as AWC asks of API clients
-- **Geographic resolution**: bounding box from `USER_LAT`, `USER_LON`, `RADIUS_MILES`, rounded to four decimals (AWC answers 400 to long float tails)
+- **Geographic resolution**: the metro box (see Reach), rounded to four decimals (AWC answers 400 to long float tails); stations nearest downtown come first
 - **Variation**: a station may omit or null any sensor field and sends `"VRB"` for variable wind; the schema allows both rather than dropping the batch
 - **Cadence**: 5 minutes
 - **Always enabled**
@@ -88,6 +97,7 @@ Surface air quality observations (O3, PM2.5, PM10).
 - **Endpoint**: `https://www.airnowapi.org/aq/observation/current/ziplatlong/?latitude=&longitude=&API_KEY=&format=application/json`
 - **Authentication**: `AIRNOW_API_KEY` (free)
 - **History**: AirNow retired `/aq/observation/latLong/current/` on 2026-10-01; it answers 410. The current service picks the nearest reporting area itself and ignores `distance`.
+- **Reach**: the service answers a point with the closest monitor within 50 miles for each pollutant, so the metro is asked once per county (11 requests a run, 132 an hour, against a limit of 500 per key). Each monitor and pollutant is kept once, and only when its `siteID` starts with a metro county's FIPS code. `/field/current` reads the stored answer for the metro (`metroFromStorage`) and asks live for one spot.
 - **Variation**: the current service names fields in camelCase (`reportingAreaName`, `parameterName`, `nowcastAQI`, `aqiCategoryName`, `hourObserved` as `"HH:MM"`). Rows are stored as sent; older snapshots hold the retired service's PascalCase rows. Downstream code reads both through `readAirNow` in `src/sources/airnow.ts`.
 - **Empty result**: HTTP 200 with a `{"WebServiceError":[…]}` envelope. That is treated as empty, except a retirement or key error, which fails the run.
 - **Cadence**: 5 minutes
@@ -99,6 +109,7 @@ Active fire detections from VIIRS (NASA FIRMS).
 
 - **Endpoint**: `https://firms.modaps.eosdis.nasa.gov/api/area/csv/{KEY}/VIIRS_SNPP_NRT/{bbox}/1`
 - **Authentication**: `FIRMS_MAP_KEY`
+- **Geographic resolution**: the metro box (see Reach)
 - **Format**: CSV; parsed in-source
 - **Cadence**: 60 minutes
 - **Enabled when**: `FIRMS_MAP_KEY` is set
@@ -120,6 +131,7 @@ Latest Level-2 radar scan metadata from `s3://unidata-nexrad-level2`. This sourc
 - **Authentication**: none
 - **Cadence**: 10 minutes
 - **Enabled when**: `NEXRAD_STATIONS` is set (comma-separated station IDs). Production sets `KEAX` (Kansas City / Pleasant Hill) in `wrangler.toml`.
+- **Reach**: every corner of the 11 counties is within 143 miles of KEAX, its short-range limit
 - **Selection**: S3 lists keys in ascending order, so the newest volume is the last non-`_MDM` key of the UTC day, falling back to the previous day just after midnight. A run where every station's listing fails is an error, not an empty result.
 
 ### NLDN — `src/sources/nldn.ts`
@@ -137,7 +149,7 @@ Local event context. This is a canonical event-context adapter rather than a sin
 
 - **Endpoint**: `https://api.predicthq.com/v1/events/`
 - **Authentication**: `Bearer PREDICTHQ_API_KEY`
-- **Geographic resolution**: `within={RADIUS_MILES}mi@{USER_LAT},{USER_LON}`
+- **Geographic resolution**: `within={miles}mi@{lat},{lon}`, the metro circle (see Reach)
 - **Window**: `EVENTS_LOOKAHEAD_HOURS` from fetch time, default 24
 - **Timezone**: `EVENTS_TIMEZONE`, default `America/Chicago`
 - **Cadence**: 30 minutes
@@ -149,7 +161,7 @@ Local event context. This is a canonical event-context adapter rather than a sin
 Airspace notices from the FAA NOTAM Management Service (NMS) API, polled by the same tick as every other source. No always-on process is needed.
 
 - **Token**: `POST {FAA_NMS_AUTH_URL}` with HTTP Basic `client_id:client_secret` and `grant_type=client_credentials`; the bearer token is cached per isolate and renewed a minute before it expires
-- **Endpoint**: `GET {FAA_NMS_BASE_URL}/v1/notams?latitude=&longitude=&radius=` with header `nmsResponseFormat: GEOJSON`; `radius` is nautical miles from `RADIUS_MILES`, capped at 100
+- **Endpoint**: `GET {FAA_NMS_BASE_URL}/v1/notams?latitude=&longitude=&radius=` with header `nmsResponseFormat: GEOJSON`; the metro circle (see Reach), in nautical miles, capped at 100
 - **Defaults**: production, `https://api-nms.aim.faa.gov/nmsapi` and `https://api-nms.aim.faa.gov/v1/auth/token`. Staging is `https://api-staging.cgifederal-aim.com/nmsapi` and `/v1/auth/token` on the same host.
 - **Authentication**: `FAA_NMS_CLIENT_ID` and `FAA_NMS_CLIENT_SECRET`, issued by the FAA on request (not self-serve)
 - **Schema**: each GeoJSON feature's `properties.coreNOTAMData.notam` is mapped to the canonical `NotamRecord` in `src/notam-schema.ts`. Features without a number, location, text or issue time are dropped; `PERM` and other non-dates leave `effective_end` unset.
@@ -174,7 +186,7 @@ The Weather Service's forecast grid, at one point in each metro county. A foreca
 
 - **Endpoints**: `https://api.weather.gov/points/{lat},{lon}` once per isolate to find the grid cell, then `/gridpoints/{office}/{x},{y}`
 - **Kept**: temperature, apparent temperature, wind gust, chance of precipitation, liquid, snow and ice, each with its upstream `uom` and `validTime`/`value` pairs, for 60 hours after `updateTime`
-- **Variation**: one county failing leaves the other six; all failing fails the run
+- **Variation**: one county failing leaves the other ten; all failing fails the run
 - **Authentication**: none
 - **Cadence**: 60 minutes
 

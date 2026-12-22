@@ -2,6 +2,7 @@ import "dotenv/config";
 import { appendLatent, appendPlaceSignal, appendSnapshot, latestSnapshot, Snapshot } from "./store";
 import { collate } from "./collate";
 import { deriveLatents } from "./latents";
+import { coversMetro, nearRows } from "./metro";
 import { deriveParkCrowding, hottestTempF } from "./parks";
 import { loadKcParks } from "./places";
 import { startServer } from "./server";
@@ -52,6 +53,7 @@ async function tick() {
   console.log(`[${started}] tick`);
   const now = Date.now();
   const ctx = buildContext();
+  const near = coversMetro(ctx) ? ctx : undefined;
 
   const results = await Promise.allSettled(registry.map((src) => runSource(src, ctx, now)));
 
@@ -87,7 +89,7 @@ async function tick() {
   const srcList = Object.keys(c.sources).join(", ");
   console.log(`  COLLATED #${c.id}: [${srcList}] window ${c.observed_at_min}–${c.observed_at_max}`);
 
-  const latents = deriveLatents(c, latestSnapshot);
+  const latents = deriveLatents(c, latestSnapshot, { near });
   for (const l of latents) {
     appendLatent({
       ts: now,
@@ -107,8 +109,8 @@ async function tick() {
   // per park. Runs whenever the registry is loaded; independent of source count.
   const metar = latestSnapshot("METAR");
   const nwsAlerts = latestSnapshot("NWS_ALERTS");
-  const temperatureF = metar ? hottestTempF(metar.data) : undefined;
-  const heatAlert = Boolean(nwsAlerts && activeHeatAlert(nwsAlerts.data, now));
+  const temperatureF = metar ? hottestTempF(nearRows(metar.data, near)) : undefined;
+  const heatAlert = Boolean(nwsAlerts && activeHeatAlert(nearRows(nwsAlerts.data, near), now));
   const cast = deriveParkCrowding(loadKcParks(), { now, temperatureF, heatAlert });
   for (const p of cast.parks) {
     appendPlaceSignal({

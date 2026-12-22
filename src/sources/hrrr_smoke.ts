@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { inRequest, requestCircle } from "../metro";
 import { Source, SourceContext } from "./types";
 
 const HrrrSmokeObservationSchema = z.object({
@@ -22,9 +23,10 @@ export const hrrrSmokeSource: Source<HrrrSmokeObservation> = {
   },
   async fetch(ctx: SourceContext) {
     const url = new URL(ctx.env.HRRR_SMOKE_ENDPOINT!);
-    url.searchParams.set("lat", String(ctx.lat));
-    url.searchParams.set("lon", String(ctx.lon));
-    url.searchParams.set("radius_miles", String(ctx.radiusMiles));
+    const circle = requestCircle(ctx);
+    url.searchParams.set("lat", String(circle.lat));
+    url.searchParams.set("lon", String(circle.lon));
+    url.searchParams.set("radius_miles", String(circle.radiusMiles));
     const res = await fetch(url.toString());
     if (!res.ok) {
       throw new Error(`HRRR Smoke fetch failed: ${res.status} ${res.statusText}`);
@@ -34,7 +36,7 @@ export const hrrrSmokeSource: Source<HrrrSmokeObservation> = {
     if (!parsed.success) {
       throw new Error(JSON.stringify(parsed.error.format(), null, 2));
     }
-    return parsed.data;
+    return parsed.data.filter((o) => inRequest(ctx, o.lat, o.lon));
   },
   observedAt(data) {
     if (data.length === 0) return { min: 0, max: 0 };

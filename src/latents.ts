@@ -1,5 +1,6 @@
 import { airnowReadings } from "./sources/airnow";
 import { gustKt, visibilitySm } from "./sources/metar";
+import { milesBetween, nearRows } from "./metro";
 import type { Collation } from "./store";
 import { activeHeatAlert, alertWhat, NwsAlertSchema } from "./sources/nws_alerts";
 
@@ -31,6 +32,13 @@ export type LatentContext = {
   timezone?: string;
   locationLabel?: string;
   events?: LocalEventContext[];
+  /**
+   * Set when the snapshots cover the whole metro: the circle that counts as
+   * near downtown. Signals read from one source (lowest visibility, peak AQI,
+   * fires) then cover the metro and say where; signals that average, or combine
+   * sources that should share a place, read only what is near downtown.
+   */
+  near?: { lat: number; lon: number; radiusMiles: number };
 };
 
 /**
@@ -42,7 +50,11 @@ export type LatentContext = {
 export function deriveLatents(c: Collation, lookup: SnapshotLookup, context: LatentContext = {}): DerivedLatent[] {
   const out: DerivedLatent[] = [];
   const has = (name: string) => Boolean(c.sources[name]);
-  const events = [...eventsFromSnapshot(has("EVENTS") ? lookup("EVENTS")?.data ?? [] : []), ...(context.events ?? [])];
+  const nearby: SnapshotLookup = (source) => {
+    const snap = lookup(source);
+    return snap && { data: nearRows(snap.data, context.near) };
+  };
+  const events = [...eventsFromSnapshot(has("EVENTS") ? nearby("EVENTS")?.data ?? [] : []), ...(context.events ?? [])];
   const placeContext = buildPlaceContext(c, { ...context, events });
 
   out.push({
@@ -103,18 +115,19 @@ export function deriveLatents(c: Collation, lookup: SnapshotLookup, context: Lat
   if (has("AIRNOW")) {
     const snap = lookup("AIRNOW");
     if (snap) {
-      const aqis = airnowReadings(snap.data).map((r) => r.aqi);
-      if (aqis.length > 0) {
-        const max = Math.max(...aqis);
+      const readings = airnowReadings(snap.data);
+      if (readings.length > 0) {
+        const worst = readings.reduce((a, b) => (b.aqi > a.aqi ? b : a));
+        const max = worst.aqi;
         out.push({
           name: "aqi_max",
           label: "Peak AQI",
           value: max,
-          summary: airQualitySummary(max),
+          summary: airQualitySummary(max, worst.site),
           severity: severityFromAqi(max),
           order: 1,
           family: "air",
-          inputs: { source: "AIRNOW", samples: aqis.length },
+          inputs: { source: "AIRNOW", samples: readings.length, ...(worst.site ? { at: worst.site } : {}) },
         });
       }
     }
@@ -123,19 +136,30 @@ export function deriveLatents(c: Collation, lookup: SnapshotLookup, context: Lat
   if (has("METAR")) {
     const snap = lookup("METAR");
     if (snap) {
-      const visib = snap.data.map(visibilitySm).filter((n): n is number => n !== undefined);
+      const visib = snap.data.flatMap((row) => {
+        const miles = visibilitySm(row);
+        return miles === undefined ? [] : [{ miles, at: stationName(row) }];
+      });
       if (visib.length > 0) {
-        const min = Math.min(...visib);
+        const lowest = visib.reduce((a, b) => (b.miles < a.miles ? b : a));
+        const min = lowest.miles;
         out.push({
           name: "visibility_min_sm",
           label: "Lowest Visibility",
           value: min,
           unit: "statute miles",
-          summary: min < 3 ? "Low surface visibility is present." : min < 6 ? "Visibility is reduced but usable." : "Visibility is broadly clear.",
+          summary:
+            min >= 6
+              ? "Visibility is broadly clear."
+              : lowest.at
+                ? `Visibility is down to ${min} mi at ${lowest.at}.`
+                : min < 3
+                  ? "Low surface visibility is present."
+                  : "Visibility is reduced but usable.",
           severity: min < 3 ? "alert" : min < 6 ? "watch" : "ok",
           order: 1,
           family: "visibility",
-          inputs: { source: "METAR", samples: visib.length },
+          inputs: { source: "METAR", samples: visib.length, ...(lowest.at ? { at: lowest.at } : {}) },
         });
       }
     }
@@ -151,7 +175,7 @@ export function deriveLatents(c: Collation, lookup: SnapshotLookup, context: Lat
         label: "Fire Detections",
         value: snap.data.length,
         unit: "detections",
-        summary: snap.data.length > 0 ? "Thermal fire detections are present in the radius." : "No thermal fire detections are present.",
+        summary: fireSummary(snap.data, context.near),
         severity: snap.data.length > 5 || maxFrp >= 75 ? "alert" : snap.data.length > 0 ? "watch" : "ok",
         order: 1,
         family: "fire",
@@ -190,7 +214,7 @@ export function deriveLatents(c: Collation, lookup: SnapshotLookup, context: Lat
         label: "Lightning Activity",
         value: snap.data.length,
         unit: "strikes",
-        summary: snap.data.length > 0 ? "Lightning has been detected near the field." : "No lightning strikes are present in the selected radius.",
+        summary: snap.data.length > 0 ? "Lightning has been detected near the field." : "No lightning strikes detected.",
         severity: snap.data.length > 0 ? "alert" : "ok",
         order: 1,
         family: "storm",
@@ -200,7 +224,7 @@ export function deriveLatents(c: Collation, lookup: SnapshotLookup, context: Lat
   }
 
   if (has("NOTAM")) {
-    const snap = lookup("NOTAM");
+    const snap = nearby("NOTAM");
     if (snap) {
       const active = activeNotams(snap.data, placeContext.now);
       const constraintScore = clamp(active.length * 35 + notamTextWeight(active) * 25, 0, 100);
@@ -225,8 +249,8 @@ export function deriveLatents(c: Collation, lookup: SnapshotLookup, context: Lat
   }
 
   if (has("AIRNOW") && has("FIRMS")) {
-    const aq = lookup("AIRNOW");
-    const fire = lookup("FIRMS");
+    const aq = nearby("AIRNOW");
+    const fire = nearby("FIRMS");
     if (aq && fire) {
       const pm = airnowReadings(aq.data)
         .filter((r) => /PM2\.5|PM10/.test(r.parameter))
@@ -248,9 +272,9 @@ export function deriveLatents(c: Collation, lookup: SnapshotLookup, context: Lat
   }
 
   if (has("AIRNOW") && has("FIRMS") && has("HRRR_SMOKE")) {
-    const aq = lookup("AIRNOW");
-    const fire = lookup("FIRMS");
-    const hrrr = lookup("HRRR_SMOKE");
+    const aq = nearby("AIRNOW");
+    const fire = nearby("FIRMS");
+    const hrrr = nearby("HRRR_SMOKE");
     if (aq && fire && hrrr) {
       const pmMax = maxAirnow(aq.data, /PM2\.5|PM10/);
       const smokeMax = maxOf(numbers(hrrr.data, "near_surface_smoke"));
@@ -279,13 +303,13 @@ export function deriveLatents(c: Collation, lookup: SnapshotLookup, context: Lat
   // strong enough to actually transport. Corroborated, never interpolated, by
   // AirNow particles and modeled smoke when those sources are present.
   //
-  // NOTE: FIRMS only fetches a bbox of RADIUS_MILES around the field, so the
-  // literal Flint Hills airshed (~90 mi SW of KC) is resolved only when the
-  // fire radius is widened. The geometry + seasonal labeling below is
-  // forward-compatible: widen the FIRMS pull and the flagship case lights up.
+  // NOTE: like every combined signal, this reads fires within RADIUS_MILES of
+  // downtown, so the literal Flint Hills airshed (~90 mi SW of KC) is resolved
+  // only when that radius is widened. The geometry + seasonal labeling below is
+  // forward-compatible: widen it and the flagship case lights up.
   if (has("FIRMS") && has("METAR")) {
-    const fire = lookup("FIRMS");
-    const metar = lookup("METAR");
+    const fire = nearby("FIRMS");
+    const metar = nearby("METAR");
     if (fire && metar && fire.data.length > 0) {
       const origin = centroid(metar.data, "lat", "lon") ?? centroid(fire.data, "latitude", "longitude");
       const wind = meanWindVector(metar.data);
@@ -311,8 +335,8 @@ export function deriveLatents(c: Collation, lookup: SnapshotLookup, context: Lat
 
         const alignedFrpMax = aligned.length ? Math.max(...aligned.map((a) => a.frp)) : 0;
         const nearestUpwind = aligned.length ? aligned.reduce((a, b) => (b.dist < a.dist ? b : a)) : null;
-        const pmMax = has("AIRNOW") ? maxAirnow(lookup("AIRNOW")?.data ?? [], /PM2\.5|PM10/) : undefined;
-        const smokeMax = has("HRRR_SMOKE") ? maxOf(numbers(lookup("HRRR_SMOKE")?.data ?? [], "near_surface_smoke")) : undefined;
+        const pmMax = has("AIRNOW") ? maxAirnow(nearby("AIRNOW")?.data ?? [], /PM2\.5|PM10/) : undefined;
+        const smokeMax = has("HRRR_SMOKE") ? maxOf(numbers(nearby("HRRR_SMOKE")?.data ?? [], "near_surface_smoke")) : undefined;
 
         const alignScore = aligned.length
           ? clamp((1 - meanOffAxis(aligned) / UPWIND_TOLERANCE_DEG) * scoreFrp(alignedFrpMax), 0, 100)
@@ -362,9 +386,9 @@ export function deriveLatents(c: Collation, lookup: SnapshotLookup, context: Lat
   }
 
   if (has("AIRNOW") && has("METAR") && has("HRRR_SMOKE")) {
-    const aq = lookup("AIRNOW");
-    const metar = lookup("METAR");
-    const hrrr = lookup("HRRR_SMOKE");
+    const aq = nearby("AIRNOW");
+    const metar = nearby("METAR");
+    const hrrr = nearby("HRRR_SMOKE");
     if (aq && metar && hrrr) {
       const pmOrOzone = maxAirnow(aq.data, /PM2\.5|PM10|O3/);
       const minVisibility = minVisibilitySm(metar.data);
@@ -388,9 +412,9 @@ export function deriveLatents(c: Collation, lookup: SnapshotLookup, context: Lat
   }
 
   if (has("NEXRAD") && has("NLDN") && has("METAR")) {
-    const radar = lookup("NEXRAD");
-    const lightning = lookup("NLDN");
-    const metar = lookup("METAR");
+    const radar = nearby("NEXRAD");
+    const lightning = nearby("NLDN");
+    const metar = nearby("METAR");
     if (radar && lightning && metar) {
       const strikes = lightning.data.length;
       const nonVfr = metar.data.filter((d) => (d as { fltCat?: string }).fltCat && (d as { fltCat?: string }).fltCat !== "VFR").length;
@@ -509,11 +533,30 @@ function minVisibilitySm(rows: unknown[]): number | undefined {
   return values.length ? Math.min(...values) : undefined;
 }
 
-function airQualitySummary(aqi: number): string {
-  if (aqi > 150) return "Air quality is unhealthy.";
-  if (aqi > 100) return "Air quality is unhealthy for sensitive groups.";
-  if (aqi > 50) return "Air quality is moderate.";
+function airQualitySummary(aqi: number, site?: string): string {
+  const at = site ? ` at ${site}` : "";
+  if (aqi > 150) return `Air quality is unhealthy${at}.`;
+  if (aqi > 100) return `Air quality is unhealthy for sensitive groups${at}.`;
+  if (aqi > 50) return `Air quality is moderate${at}.`;
   return "Air quality is good.";
+}
+
+/** "Cameron Arpt, MO" from a METAR row's own station name. */
+function stationName(row: unknown): string | undefined {
+  const name = (row as { name?: unknown }).name;
+  return typeof name === "string" && name ? name.replace(/, US$/, "") : undefined;
+}
+
+function fireSummary(rows: unknown[], near: LatentContext["near"]): string {
+  if (rows.length === 0) return "No thermal fire detections are present.";
+  const miles = rows.flatMap((row) => {
+    const { latitude, longitude } = row as { latitude?: unknown; longitude?: unknown };
+    return near && typeof latitude === "number" && typeof longitude === "number"
+      ? [milesBetween(near.lat, near.lon, latitude, longitude)]
+      : [];
+  });
+  if (miles.length === 0) return "Thermal fire detections are present in the radius.";
+  return `${rows.length} thermal fire detection${rows.length === 1 ? "" : "s"}, the closest ${Math.round(Math.min(...miles))} miles from downtown Kansas City.`;
 }
 
 function severityFromAqi(aqi: number): DerivedLatent["severity"] {

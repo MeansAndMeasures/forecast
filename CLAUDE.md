@@ -28,7 +28,7 @@ src/
     ridekc.ts          RideKC service alerts and live buses (context)
     road_events.ts     MoDOT and KDOT work zones and closures, WZDx (context)
     cdc_ed.ts          CDC flu/COVID/RSV share of ER visits by county (context)
-  metro.ts             the 11 metro counties, both states: the one list to edit
+  metro.ts             the 11 metro counties, both states: the one list to edit; how far sources reach, what is near downtown
   around.ts            plain-language "Around the metro" cards from the context sources
   notam-schema.ts      Canonical NOTAM Zod schema (NMS source, Worker ingest, relay)
   temporal.ts          time contract: observed/retrieved/effective/expiry stamps, ages, availability
@@ -76,6 +76,7 @@ test/
   sources.test.ts      METAR bbox, AirNow parsing, NEXRAD newest volume, NMS mapping + auth
   temporal.test.ts     time contract, per-source timestamps, the step-99 AirNow case
   metro_sources.test.ts  the metro feeds against fixed upstream bodies (helpers/metro_feeds.ts)
+  metro_reach.test.ts  every source reaches all 11 counties; far stations never speak for downtown
   around.test.ts       the metro cards' wording, missing feeds included
   frontend.test.ts     the page's own script against a stand-in DOM
   source_health.test.ts  source health, coverage, policy coverage of every source
@@ -103,7 +104,7 @@ npx wrangler d1 migrations apply forecast   # apply pending migrations
 | `AIRNOW_API_KEY` | both | required to enable AirNow; free key at https://docs.airnowapi.org/account/request/ |
 | `USER_LAT` | both | default 39.0997 (KC) |
 | `USER_LON` | both | default -94.5786 |
-| `RADIUS_MILES` | both | default 30 |
+| `RADIUS_MILES` | both | default 30; what counts as near downtown. Sources cover the metro counties (`docs/sources.md`, Reach) |
 | `COLLATION_MAX_AGE_MS` | both | default 3_600_000 (snapshot freshness cutoff for collation) |
 | `FIRMS_MAP_KEY` | both | optional; enables FIRMS — https://firms.modaps.eosdis.nasa.gov/api/area/ |
 | `HRRR_SMOKE_ENDPOINT` | both | optional; HTTP proxy returning JSON HRRR-Smoke samples |

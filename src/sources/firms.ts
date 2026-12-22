@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { inRequest, requestBox } from "../metro";
 import { Source, SourceContext, boundsFrom } from "./types";
 
 const FirmsObservationSchema = z.object({
@@ -21,17 +22,6 @@ const FirmsObservationSchema = z.object({
 const FirmsResponseSchema = z.array(FirmsObservationSchema);
 
 export type FirmsObservation = z.infer<typeof FirmsObservationSchema>;
-
-function bboxFromPoint(lat: number, lon: number, radiusMiles: number) {
-  const latDelta = radiusMiles / 69;
-  const lonDelta = radiusMiles / (69 * Math.cos((lat * Math.PI) / 180));
-  return {
-    south: lat - latDelta,
-    west: lon - lonDelta,
-    north: lat + latDelta,
-    east: lon + lonDelta,
-  };
-}
 
 function epochSeconds(o: FirmsObservation): number {
   const hh = o.acq_time.padStart(4, "0").slice(0, 2);
@@ -74,8 +64,7 @@ export const firmsSource: Source<FirmsObservation> = {
   },
   async fetch(ctx: SourceContext) {
     const key = ctx.env.FIRMS_MAP_KEY!;
-    const { south, west, north, east } = bboxFromPoint(ctx.lat, ctx.lon, ctx.radiusMiles);
-    const area = `${west},${south},${east},${north}`;
+    const area = requestBox(ctx).join(",");
     const url = `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${key}/VIIRS_SNPP_NRT/${area}/1`;
     const res = await fetch(url);
     if (!res.ok) {
@@ -87,7 +76,7 @@ export const firmsSource: Source<FirmsObservation> = {
     if (!parsed.success) {
       throw new Error(JSON.stringify(parsed.error.format(), null, 2));
     }
-    return parsed.data;
+    return parsed.data.filter((d) => inRequest(ctx, d.latitude, d.longitude));
   },
   observedAt(data) {
     if (data.length === 0) return { min: 0, max: 0 };

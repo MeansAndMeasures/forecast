@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { coversMetro, inRequest, milesBetween, requestBox } from "../metro";
 import { Source, SourceContext, boundsFrom } from "./types";
 
 const MetarCloudLayerSchema = z.object({
@@ -93,10 +94,9 @@ export function visibilitySm(row: unknown): number | undefined {
  * decimals (about 11 m). The API answers 400 to long float tails, which is what
  * `radius / 69` produces unrounded.
  */
-export function metarBbox(lat: number, lon: number, radiusMiles: number): string {
-  const latDelta = radiusMiles / 69;
-  const lonDelta = radiusMiles / (69 * Math.cos((lat * Math.PI) / 180));
-  return [lat - latDelta, lon - lonDelta, lat + latDelta, lon + lonDelta].map((n) => n.toFixed(4)).join(",");
+export function metarBbox(ctx: Pick<SourceContext, "lat" | "lon" | "radiusMiles" | "scope">): string {
+  const [west, south, east, north] = requestBox(ctx);
+  return [south, west, north, east].map((n) => n.toFixed(4)).join(",");
 }
 
 /** AWC asks API clients to identify themselves with a User-Agent. */
@@ -110,7 +110,7 @@ export const metarSource: Source<MetarObservation> = {
     return true;
   },
   async fetch(ctx: SourceContext) {
-    const url = `https://aviationweather.gov/api/data/metar?bbox=${metarBbox(ctx.lat, ctx.lon, ctx.radiusMiles)}&format=json`;
+    const url = `https://aviationweather.gov/api/data/metar?bbox=${metarBbox(ctx)}&format=json`;
     const res = await fetch(url, { headers: { "User-Agent": METAR_USER_AGENT, Accept: "application/json" } });
     // 204 is AWC's answer for "no stations reported in this box".
     if (res.status === 204) return [];
@@ -124,7 +124,11 @@ export const metarSource: Source<MetarObservation> = {
     if (!parsed.success) {
       throw new Error(JSON.stringify(parsed.error.format(), null, 2));
     }
-    return parsed.data;
+    const stations = parsed.data.filter((o) => inRequest(ctx, o.lat, o.lon));
+    if (!coversMetro(ctx)) return stations;
+    // Nearest downtown first, so a reader that shows only some shows those.
+    const out = (o: MetarObservation) => milesBetween(ctx.lat, ctx.lon, o.lat, o.lon);
+    return stations.sort((a, b) => out(a) - out(b));
   },
   observedAt(data) {
     return boundsFrom(data, (o) => o.obsTime);

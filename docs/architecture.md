@@ -54,7 +54,7 @@ A collation is an index across snapshots. It selects the most recent snapshot fo
 
 ## NOTAM ingestion topology
 
-NOTAM is polled like every other source: the tick asks the FAA NMS API for NOTAMs within the field's radius and appends one snapshot per non-empty batch.
+NOTAM is polled like every other source: the tick asks the FAA NMS API for NOTAMs across the metro counties and appends one snapshot per non-empty batch.
 
 ```
 [ FAA NMS API (api-nms.aim.faa.gov) ]
@@ -95,7 +95,7 @@ The following properties **MUST** hold for any change to this architecture:
 - Upstream field names are preserved. Renaming, normalization, or unit conversion **MUST NOT** occur in the ingestion or storage layers.
 - A stale snapshot is omitted from collation. It **MUST NOT** be substituted, projected, or smoothed.
 - Storage is append-only. Snapshot rows **MUST NOT** be mutated or deleted by application code.
-- Geographic resolution is derived from `USER_LAT`, `USER_LON`, and `RADIUS_MILES`. Station identifiers **MUST NOT** be hardcoded.
+- Geographic resolution is derived from `METRO_COUNTIES`, `USER_LAT`, `USER_LON`, and `RADIUS_MILES`. A signal that averages or combines sources **MUST** read only rows near downtown. Station identifiers **MUST NOT** be hardcoded.
 
 ---
 

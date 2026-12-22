@@ -81,7 +81,7 @@ Common local configuration:
 |---|---:|---|
 | `USER_LAT` | `39.0997` | User latitude |
 | `USER_LON` | `-94.5786` | User longitude |
-| `RADIUS_MILES` | `30` | Source query radius |
+| `RADIUS_MILES` | `30` | What counts as near downtown, and the radius around a chosen spot; sources cover the 11 metro counties |
 | `COLLATION_MAX_AGE_MS` | `3600000` | Freshness cutoff for collation |
 | `EVENTS_TIMEZONE` | `America/Chicago` | Local timezone for event date filtering |
 | `EVENTS_LOOKAHEAD_HOURS` | `24` | Event search window from fetch time |

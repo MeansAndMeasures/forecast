@@ -114,7 +114,7 @@ Before migration 0006 the two times are `null`. See `docs/temporal.md` for the r
 
 ## `GET /field/current`
 
-The field for one location, built for this request: Forecast's own area by default, or `?lat=&lon=&radius=` for another. The sources in the hourly collation are fetched live. Context sources (`docs/sources.md`) are read from storage and appear in `sources` and `around`, not in `snapshots`; their records are at `/snapshots/{SOURCE}`.
+The field for one location, built for this request: Forecast's own area by default, or `?lat=&lon=&radius=` for another. The sources in the hourly collation are fetched live, except that AirNow for the metro is read from storage. Context sources (`docs/sources.md`) are read from storage and appear in `sources` and `around`, not in `snapshots`; their records are at `/snapshots/{SOURCE}`.
 
 `around` holds the five "Around the metro" cards, in a fixed order, and is empty outside the metro:
 

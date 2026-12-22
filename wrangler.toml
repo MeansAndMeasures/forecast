@@ -1,6 +1,5 @@
 name = "forecast"
 main = "src/worker/index.ts"
-# Production releases enter through the local validation gate and deploy directly.
 compatibility_date = "2025-05-01"
 compatibility_flags = ["nodejs_compat"]
 account_id = "dcd87bec1efac6b2926f8e162268b446"

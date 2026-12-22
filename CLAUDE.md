@@ -1,10 +1,14 @@
 # CLAUDE.md
 
-Internal map of the `forecast-v2` repo for future contributors (human or agent).
+Map of the `forecast-v2` repo.
 
 ## What this is
 
 A time-resolved, multi-source observational field generator. Sources are fetched on a cadence, validated with Zod, persisted as atomic snapshots, and collated into time-windowed cross-source indexes. Runs both as a long-lived Node process (local dev) and as a Cloudflare Worker with a cron trigger (production). See `docs/architecture.md` for the data flow and `docs/api.md` for endpoints.
+
+## How changes land
+
+One person runs this. Work on `prime`: build and test, commit, push. Cloudflare builds, tests and deploys every push to `prime`, and a failed build leaves the live site as it was. No pull requests, reviews, phases or release steps. `README.md` tells visitors how to use the site; keep it that way.
 
 ## Repo map
 
@@ -54,7 +58,6 @@ scripts/
 relay/
   notam/               optional SWIM JMS consumer; not deployed, NOTAM is polled from NMS
 docs/
-  baseline.md          the build-out baseline: what runs, what's stored, what's missing (plan steps 1-44)
   presentation.md      public presentation tiers and the interpretation layer (plan steps 61-78)
   temporal.md          temporal and source-health contracts (plan steps 79-114)
 test/
@@ -81,7 +84,7 @@ npm run build           # tsc -> dist/
 npm run dev             # ts-node src/index.ts (Node tick loop)
 npm test                # node --test on test/*.test.ts
 npx wrangler dev        # Worker locally against D1
-npx wrangler deploy     # deploy Worker
+npx wrangler deploy --dry-run --outdir=dist-worker   # check the Worker bundle
 npx wrangler d1 migrations apply forecast   # apply pending migrations
 ```
 
@@ -144,7 +147,3 @@ One tick = invoke every source in the registry in parallel (`Promise.allSettled`
 The Worker then upserts each source's outcome into `source_runs` (best-effort; missing table before migration 0005 is logged, not fatal), served at `GET /sources/status` with each source's assessed health. From migration 0006 it also records the last successful run and the newest observation time the upstream stated in `source_run_times`; before 0006 it skips that table. See `docs/temporal.md`.
 
 After ingestion, `collate()` reads the latest snapshot per registered source, drops any older than `COLLATION_MAX_AGE_MS`, and writes one collation row if at least one fresh source exists. `deriveLatents(c)` then produces zero or more `latents` rows from the collation.
-
-## Roadmap
-
-See `/root/.claude/plans/plan-remaining-build-out-crystalline-scroll.md` for the v1 plan. README has the public roadmap.

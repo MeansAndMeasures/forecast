@@ -8,6 +8,11 @@ import { nldnSource } from "./nldn";
 import { eventsSource } from "./events";
 import { nwsAlertsSource } from "./nws_alerts";
 import { notamSource } from "./notam";
+import { nwsForecastSource } from "./nws_forecast";
+import { nwpsSource } from "./nwps";
+import { rideKcAlertsSource, rideKcVehiclesSource } from "./ridekc";
+import { kdotRoadsSource, modotRoadsSource } from "./road_events";
+import { cdcEdSource } from "./cdc_ed";
 
 /**
  * Every source the tick polls. NOTAM is polled from the FAA NMS API (enabled by
@@ -24,6 +29,13 @@ export const registry: AnySource[] = [
   eventsSource,
   nwsAlertsSource,
   notamSource,
+  nwsForecastSource,
+  nwpsSource,
+  rideKcAlertsSource,
+  rideKcVehiclesSource,
+  modotRoadsSource,
+  kdotRoadsSource,
+  cdcEdSource,
 ];
 
 export const NOTAM_SOURCE_NAME = "NOTAM";
@@ -38,6 +50,11 @@ export function sourceNames(): string[] {
  */
 export function knownSourceNames(): string[] {
   return [...new Set([...sourceNames(), NOTAM_SOURCE_NAME])];
+}
+
+/** Sources that belong in the hourly cross-source collation. */
+export function collatedSourceNames(): string[] {
+  return knownSourceNames().filter((name) => !findSource(name)?.context);
 }
 
 export function findSource(name: string): AnySource | undefined {

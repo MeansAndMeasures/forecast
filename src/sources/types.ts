@@ -14,6 +14,11 @@ export type SourceContext = {
   lon: number;
   radiusMiles: number;
   env: Record<string, string | undefined>;
+  /**
+   * "area" when the request is for Forecast's own home area, "point" when a
+   * person asked about one spot. Absent means point.
+   */
+  scope?: "area" | "point";
 };
 
 export interface Source<T = unknown> {
@@ -29,6 +34,33 @@ export interface Source<T = unknown> {
   fetch(ctx: SourceContext): Promise<T[]>;
   /** Derive observation time bounds (epoch seconds) from the validated payload. */
   observedAt(data: T[]): { min: number; max: number };
+  /**
+   * Set on slow or heavy feeds about the metro as a whole (forecasts, creeks,
+   * buses, roads, ER visits). For these the Worker:
+   *
+   * - waits `cadenceMs` between fetches instead of asking every cron firing,
+   * - does not store an answer identical to the last one again,
+   * - builds pages from the stored answer, so a page view never refetches it,
+   * - leaves the source out of the hourly cross-source collation.
+   */
+  context?: boolean;
+}
+
+/** Fetch JSON, failing loudly on any non-2xx answer. */
+export async function fetchJson(name: string, url: string, headers: Record<string, string> = {}): Promise<unknown> {
+  const res = await fetch(url, { headers: { Accept: "application/json", "User-Agent": USER_AGENT, ...headers } });
+  if (!res.ok) throw new Error(`${name} fetch failed: ${res.status} ${res.statusText}`);
+  return res.json();
+}
+
+/** How Forecast identifies itself to the feeds it asks. */
+export const USER_AGENT = "Means+Measures Forecast contact@meansandmeasures.com";
+
+/** Parse or throw with the validation detail, as docs/sources.md requires. */
+export function parseOrThrow<T>(name: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>, raw: unknown): T {
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) throw new Error(`${name} answer not understood: ${JSON.stringify(parsed.error.issues.slice(0, 5))}`);
+  return parsed.data;
 }
 
 /** Helper for the common case: derive an epoch seconds timestamp from each observation. */

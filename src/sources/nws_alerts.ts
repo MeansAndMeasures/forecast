@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { METRO_COUNTIES, countiesInGeocode, countyLabel, inMetro, listWords } from "../metro";
 import { Source, SourceContext, boundsFrom } from "./types";
 
 const NullableString = z.string().nullable().optional();
@@ -72,11 +73,22 @@ export function activeHeatAlert(rows: unknown[], now = Date.now()): NwsAlert | u
     });
 }
 
-export function alertWhat(alert: Pick<NwsAlert, "event" | "description">): string {
+/**
+ * "For Platte County, MO and Leavenworth County, KS." Empty when the alert
+ * covers every metro county or its codes name none of them.
+ */
+function alertWhere(alert: Pick<NwsAlert, "geocode">): string {
+  const covered = countiesInGeocode(alert.geocode);
+  if (covered.length === 0 || covered.length === METRO_COUNTIES.length) return "";
+  return ` For ${listWords(covered.map(countyLabel))}.`;
+}
+
+export function alertWhat(alert: Pick<NwsAlert, "event" | "description"> & Partial<Pick<NwsAlert, "geocode">>): string {
   const description = alert.description ?? "";
   const match = description.match(/\*\s*WHAT\.\.\.([\s\S]*?)(?:\n\s*\n|\*\s*WHERE)/i);
   const what = (match?.[1] ?? description.split(/\n\s*\n/)[0] ?? "").replace(/\s+/g, " ").trim();
-  return what ? `${alert.event} is in effect. ${what}` : `${alert.event} is in effect.`;
+  const lead = `${alert.event} is in effect.${alertWhere(alert)}`;
+  return what ? `${lead} ${what}` : lead;
 }
 
 export const nwsAlertsSource: Source<NwsAlert> = {
@@ -87,7 +99,12 @@ export const nwsAlertsSource: Source<NwsAlert> = {
     return true;
   },
   async fetch(ctx: SourceContext) {
-    const url = `https://api.weather.gov/alerts/active?point=${ctx.lat},${ctx.lon}`;
+    // Forecast's own area is seven counties in two states, so ask for all of
+    // them; a person's chosen spot gets the alerts for that spot.
+    const area = ctx.scope === "area" && inMetro(ctx);
+    const url = area
+      ? `https://api.weather.gov/alerts/active?zone=${METRO_COUNTIES.flatMap((c) => [c.zone, c.county]).join(",")}`
+      : `https://api.weather.gov/alerts/active?point=${ctx.lat},${ctx.lon}`;
     const res = await fetch(url, {
       headers: {
         Accept: "application/geo+json",
@@ -101,7 +118,15 @@ export const nwsAlertsSource: Source<NwsAlert> = {
     if (!parsed.success) {
       throw new Error(JSON.stringify(parsed.error.format(), null, 2));
     }
-    return parsed.data.features.map((feature) => ({ id: feature.id, ...feature.properties, geometry: feature.geometry ?? null }));
+    const alerts = parsed.data.features.map((feature) => ({
+      id: feature.id,
+      ...feature.properties,
+      geometry: feature.geometry ?? null,
+    }));
+    // Readers that show one alert take the first, so lead with warnings, then
+    // watches, then whatever covers the most of the metro.
+    const rank = (a: NwsAlert) => (/warning/i.test(a.event) ? 200 : /watch/i.test(a.event) ? 100 : 0) + countiesInGeocode(a.geocode).length;
+    return area ? alerts.sort((a, b) => rank(b) - rank(a)) : alerts;
   },
   observedAt(data) {
     return boundsFrom(data, (alert) => epochSeconds(alert.onset ?? alert.effective ?? alert.sent) ?? Math.floor(Date.now() / 1000));

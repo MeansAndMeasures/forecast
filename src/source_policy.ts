@@ -4,9 +4,14 @@
  *
  * Retrieval cadence here is what production does, not what `cadenceMs` says:
  * the Worker's cron fires every 5 minutes and runs every enabled source each
- * time, ignoring `cadenceMs` (only the Node loop honours it).
+ * time, ignoring `cadenceMs` (only the Node loop honours it). The exception is
+ * a source marked `context`, which the Worker asks at its own `cadenceMs`; a
+ * test holds the two numbers equal.
  */
 import { readAirNow, airnowObservedAtSeconds } from "./sources/airnow";
+import { weekEndMs } from "./sources/cdc_ed";
+import { currentGaugeReading, NwpsGauge } from "./sources/nwps";
+import { centralTimeMs, vehicleTimeMs } from "./sources/ridekc";
 import {
   CLOCK_SKEW_MS,
   HOUR,
@@ -43,8 +48,13 @@ export type CoverageQualification =
   | "network_detection_efficiency"
   | "model_estimate"
   | "catalog_listed_only"
-  | "point_query_only"
-  | "aviation_notices_only";
+  | "metro_counties_or_point_only"
+  | "aviation_notices_only"
+  | "one_point_per_county"
+  | "gauged_streams_only"
+  | "reported_vehicles_only"
+  | "state_reported_only"
+  | "hospital_area_not_county";
 
 export type SourcePolicy = TemporalPolicy & {
   source: string;
@@ -61,8 +71,13 @@ export type SourcePolicy = TemporalPolicy & {
 /** Production retrieval: the 5-minute cron, every enabled source each firing. */
 export const WORKER_RETRIEVAL_MS = 5 * MINUTE;
 
-/** Three missed cron firings, the same grace for every source. */
+/** Three missed cron firings, the same grace for every source asked each time. */
 const LAPSE = 3 * WORKER_RETRIEVAL_MS;
+
+/** A source on its own cadence gets the same grace: three missed fetches. */
+function ownCadence(ms: number): Pick<SourcePolicy, "retrievalCadenceMs" | "monitoringLapseMs"> {
+  return { retrievalCadenceMs: ms, monitoringLapseMs: 3 * ms };
+}
 
 export const SOURCE_POLICIES: Record<string, SourcePolicy> = {
   METAR: {
@@ -143,7 +158,7 @@ export const SOURCE_POLICIES: Record<string, SourcePolicy> = {
     reconfirmWithinMs: 30 * MINUTE,
     monitoringLapseMs: LAPSE,
     emptyMeans: "none_found",
-    qualifications: ["point_query_only"],
+    qualifications: ["metro_counties_or_point_only"],
   },
   NOTAM: {
     source: "NOTAM",
@@ -154,6 +169,69 @@ export const SOURCE_POLICIES: Record<string, SourcePolicy> = {
     monitoringLapseMs: LAPSE,
     emptyMeans: "none_found",
     qualifications: ["aviation_notices_only"],
+  },
+  NWS_FORECAST: {
+    source: "NWS_FORECAST",
+    kind: "forecast",
+    publishCadenceMs: null, // forecasters revise the grid through the day, more often in bad weather
+    ...ownCadence(HOUR),
+    reconfirmWithinMs: 3 * HOUR,
+    emptyMeans: "unknown",
+    qualifications: ["model_estimate", "one_point_per_county"],
+  },
+  NWPS: {
+    source: "NWPS",
+    kind: "observation",
+    publishCadenceMs: HOUR, // most gauges report every 15 to 60 minutes
+    ...ownCadence(15 * MINUTE),
+    currentMaxAgeMs: 6 * HOUR, // slow gauges report a few times a day
+    emptyMeans: "unknown",
+    qualifications: ["gauged_streams_only"],
+  },
+  RIDEKC_ALERTS: {
+    source: "RIDEKC_ALERTS",
+    kind: "alert",
+    publishCadenceMs: null,
+    ...ownCadence(10 * MINUTE),
+    reconfirmWithinMs: 30 * MINUTE,
+    emptyMeans: "none_found",
+    qualifications: [],
+  },
+  RIDEKC_VEHICLES: {
+    source: "RIDEKC_VEHICLES",
+    kind: "observation",
+    publishCadenceMs: MINUTE,
+    ...ownCadence(10 * MINUTE),
+    currentMaxAgeMs: 15 * MINUTE,
+    emptyMeans: "unknown",
+    qualifications: ["reported_vehicles_only"],
+  },
+  MODOT_ROADS: {
+    source: "MODOT_ROADS",
+    kind: "alert",
+    publishCadenceMs: null,
+    ...ownCadence(HOUR),
+    reconfirmWithinMs: 3 * HOUR,
+    emptyMeans: "none_found",
+    qualifications: ["state_reported_only"],
+  },
+  KDOT_ROADS: {
+    source: "KDOT_ROADS",
+    kind: "alert",
+    publishCadenceMs: null,
+    ...ownCadence(HOUR),
+    reconfirmWithinMs: 3 * HOUR,
+    emptyMeans: "none_found",
+    qualifications: ["state_reported_only"],
+  },
+  CDC_ED_VISITS: {
+    source: "CDC_ED_VISITS",
+    kind: "observation",
+    publishCadenceMs: 7 * 24 * HOUR, // Wednesdays or Fridays, for the week that ended the Saturday before
+    ...ownCadence(12 * HOUR),
+    currentMaxAgeMs: 21 * 24 * HOUR, // the newest week is 4 to 13 days old, plus one missed release
+    emptyMeans: "unknown",
+    qualifications: ["hospital_area_not_county"],
   },
 };
 
@@ -237,6 +315,29 @@ export function stampsFor(source: string, record: unknown, retrievedAt: Instant)
         effective_from: parseUpstreamTime(str(r.effective_start)) ?? parseUpstreamTime(str(r.issued)),
         effective_until: parseUpstreamTime(str(r.effective_end)),
       };
+    case "NWS_FORECAST":
+      // When the forecast was issued. Each layer value carries its own valid time.
+      return { ...base, effective_from: parseUpstreamTime(str(r.updateTime)) };
+    case "NWPS":
+      return { ...base, observed_at: currentGaugeReading(record as NwpsGauge, retrievedAt)?.at ?? null };
+    case "RIDEKC_ALERTS":
+      return {
+        ...base,
+        effective_from: centralTimeMs(str(r.activePeriodStart)),
+        effective_until: centralTimeMs(str(r.activePeriodEnd)),
+      };
+    case "RIDEKC_VEHICLES":
+      return { ...base, observed_at: vehicleTimeMs({ timeStamp: str(r.timeStamp) ?? "" }) };
+    case "MODOT_ROADS":
+    case "KDOT_ROADS":
+      return {
+        ...base,
+        observed_at: parseUpstreamTime(str(r.update_date)),
+        effective_from: parseUpstreamTime(str(r.start_date)),
+        effective_until: parseUpstreamTime(str(r.end_date)),
+      };
+    case "CDC_ED_VISITS":
+      return { ...base, observed_at: weekEndMs({ week_end: str(r.week_end) ?? "" }) };
     default:
       return base;
   }

@@ -1,12 +1,12 @@
 import { appendCollation, Collation, latestSnapshot } from "./store";
-import { knownSourceNames } from "../sources/registry";
+import { collatedSourceNames } from "../sources/registry";
 
 export async function collate(db: D1Database, maxAgeMs: number, now: number = Date.now()): Promise<Collation | null> {
   const sources: Collation["sources"] = {};
   let observedMin = Infinity;
   let observedMax = -Infinity;
 
-  for (const sourceName of knownSourceNames()) {
+  for (const sourceName of collatedSourceNames()) {
     const snap = await latestSnapshot(db, sourceName);
     if (!snap || snap.id === undefined) continue;
     if (now - snap.fetched_at > maxAgeMs) continue;

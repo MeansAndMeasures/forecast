@@ -2,9 +2,9 @@
  * "Around the metro": what the forecast, creek, bus, road and ER feeds say, in
  * plain words, for both sides of the state line.
  *
- * Two rules hold throughout. A feed that didn't answer is named as missing and
- * never reads as good news, and a prediction is labeled as a forecast, apart
- * from what was measured.
+ * Each line leads with the fact. A feed that didn't answer says "No reading
+ * since" and when, so silence never reads as good news, and a prediction is
+ * marked as a forecast.
  */
 import { listWords } from "./metro";
 import { HOUR } from "./temporal";
@@ -35,6 +35,8 @@ const clock = (t: number) =>
   new Date(t).toLocaleString("en-US", { timeZone: ZONE, weekday: "short", hour: "numeric", minute: "2-digit" });
 const day = (t: number) => new Date(t).toLocaleDateString("en-US", { timeZone: ZONE, month: "short", day: "numeric" });
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** "No reading since Tue 2:00 PM" for a feed that has gone quiet. */
+const noReading = (feed: FeedReading, what = "") => `No ${what}reading ${feed.checked_at ? `since ${clock(feed.checked_at)}` : "yet"}.`;
 const sentence = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 function clip(value: string | null | undefined, max = 180): string {
@@ -145,7 +147,7 @@ function weatherCard(feed: FeedReading, now: number): AroundCard {
           s.replace("about", "up to"),
         ),
       ].join(", ")}.`
-    : "The National Weather Service forecast isn't available right now.";
+    : noReading(feed);
   return {
     topic: "weather",
     title: "Weather ahead",
@@ -172,15 +174,15 @@ function creeksCard(feed: FeedReading, now: number): AroundCard {
   const near = rated.filter(({ r }) => r.flood === FLOOD_LEVELS.indexOf("action"));
   const silent = gauges.length - live.length;
 
-  const parts: string[] = [];
-  if (feed.data === null || live.length === 0) {
-    parts.push("Creek and river levels aren't available right now.");
-  } else {
-    if (flooding.length) parts.push(`${count(flooding.length, "creek or river gauge")} ${flooding.length === 1 ? "is" : "are"} at flood stage.`);
-    else if (rated.length) parts.push(`No flooding at the ${count(rated.length, "gauge")} that ${rated.length === 1 ? "has" : "have"} a flood stage and a current reading.`);
-    if (near.length) parts.push(`${near.length} ${near.length === 1 ? "is" : "are"} close to it.`);
-    if (silent) parts.push(`${count(silent, "gauge")} ${silent === 1 ? "isn't" : "aren't"} reporting.`);
-  }
+  const below = rated.length - flooding.length - near.length;
+  const parts = [
+    ...(flooding.length ? [`Flooding at ${count(flooding.length, "gauge")}.`] : []),
+    ...(near.length ? [`Near flood stage at ${count(near.length, "gauge")}.`] : []),
+    ...(below ? [`Below flood stage at ${count(below, "gauge")}.`] : []),
+    ...(silent ? [`No reading from ${count(silent, "gauge")}.`] : []),
+  ];
+  if (gauges.length === 0) parts.push(noReading(feed));
+  else if (parts.length === 0) parts.push(`Levels from ${count(live.length, "gauge")}.`);
 
   const items = live
     .sort((a, b) => (b.r.flood ?? 0) - (a.r.flood ?? 0) || a.g.name.localeCompare(b.g.name))
@@ -191,9 +193,9 @@ function creeksCard(feed: FeedReading, now: number): AroundCard {
         name: g.name,
         text: [
           `${r.level} ${r.unit}`,
-          r.flood === null ? "no flood stage set" : FLOOD_WORDS[r.flood],
-          `read ${clock(r.at)}`,
-          ...(rising ? [`forecast to reach ${ahead.flood === 1 ? "near flood stage" : FLOOD_WORDS[ahead.flood!]} by ${clock(ahead.at)}`] : []),
+          ...(r.flood === null ? [] : [FLOOD_WORDS[r.flood]]),
+          clock(r.at),
+          ...(rising ? [`forecast ${FLOOD_WORDS[ahead.flood!]} ${clock(ahead.at)}`] : []),
         ].join(", "),
       };
     });
@@ -219,12 +221,10 @@ function busesCard(alerts: FeedReading, vehicles: FeedReading, now: number): Aro
   });
 
   const parts: string[] = [];
-  if (alerts.data === null) parts.push("RideKC service alerts aren't available right now.");
-  else if (active.length === 0) parts.push("RideKC has no detours or service alerts in effect.");
-  else parts.push(`RideKC has ${count(active.length, "service alert")} in effect.`);
+  parts.push(alerts.data === null ? noReading(alerts, "service alert ") : `${count(active.length, "service alert")} in effect.`);
   if (buses.length) {
     const routes = new Set(buses.map((v) => v.routeShortName ?? v.routeId)).size;
-    parts.push(`${count(buses.length, "bus", "buses")} on ${count(routes, "route")} ${buses.length === 1 ? "is" : "are"} reporting a position.`);
+    parts.push(`${count(buses.length, "bus", "buses")} out on ${count(routes, "route")}.`);
   }
   return {
     topic: "buses",
@@ -251,17 +251,17 @@ const closesRoad = (e: RoadEvent) => e.vehicle_impact === "all-lanes-closed" || 
 function closuresByRoad(events: RoadEvent[], state: string): { name: string; text: string }[] {
   const roads = new Map<string, RoadEvent[]>();
   for (const e of events) {
-    const name = e.road_names.map((n) => n.trim()).find(Boolean) ?? "Road not named";
-    const key = name === "Road not named" ? `${name} ${e.id}` : name;
+    const name = e.road_names.map((n) => n.trim()).find(Boolean) ?? "Unnamed road";
+    const key = name === "Unnamed road" ? `${name} ${e.id}` : name;
     roads.set(key, [...(roads.get(key) ?? []), e]);
   }
   return [...roads.entries()].map(([key, rows]) => {
     const directions = [...new Set(rows.map((e) => e.direction ?? "").filter((d) => /bound$/.test(d)))];
     const closed = rows.some((e) => e.vehicle_impact === "all-lanes-closed");
     const ends = rows.map((e) => Date.parse(e.end_date ?? "")).filter(Number.isFinite);
-    const lead = [`${directions.length ? `${listWords(directions)} ` : ""}${closed ? "closed" : "detour"}`, ...(ends.length ? [`listed through ${day(Math.max(...ends))}`] : [])];
+    const lead = [`${directions.length ? `${listWords(directions)} ` : ""}${closed ? "closed" : "detour"}`, ...(ends.length ? [`through ${day(Math.max(...ends))}`] : [])];
     const detail = clip(rows.find((e) => e.description)?.description);
-    return { name: `${key.startsWith("Road not named") ? "Road not named" : key}, ${state}`, text: `${sentence(lead.join(", "))}.${detail ? ` ${detail}` : ""}` };
+    return { name: `${key.startsWith("Unnamed road") ? "Unnamed road" : key}, ${state}`, text: `${sentence(lead.join(", "))}.${detail ? ` ${detail}` : ""}` };
   });
 }
 
@@ -277,13 +277,11 @@ function roadsCard(mo: FeedReading, ks: FeedReading, now: number): AroundCard {
   const other = known.reduce((n, s) => n + s.other, 0);
   const parts: string[] = [];
   if (known.length) {
-    const each = known.map((s) => `${s.closures.length} in ${s.name}`);
-    const total = known.reduce((n, s) => n + s.closures.length, 0);
-    parts.push(`${sentence(count(total, "road closure or detour", "road closures and detours"))} reported now: ${listWords(each)}.`);
+    const each = known.map((s, i) => `${i === 0 ? count(s.closures.length, "road") : s.closures.length} in ${s.name}`);
+    parts.push(`Closed or detoured: ${listWords(each)}.`);
     if (other) parts.push(`${count(other, "other work zone")}.`);
   }
-  const missing = states.filter((s) => s.feed.data === null).map((s) => s.name);
-  if (missing.length) parts.push(`${listWords(missing)} road reports aren't available right now.`);
+  for (const s of states) if (s.feed.data === null) parts.push(noReading(s.feed, `${s.name} `));
   return {
     topic: "roads",
     title: "Road closures",
@@ -312,7 +310,9 @@ function percent(row: CdcEdVisits, key: (typeof ILLNESSES)[number]["percent"]): 
 
 function erCard(feed: FeedReading, now: number): AroundCard {
   const maxAge = SOURCE_POLICIES.CDC_ED_VISITS.currentMaxAgeMs!;
-  const rows = ((feed.data ?? []) as CdcEdVisits[]).filter((r) => {
+  const all = (feed.data ?? []) as CdcEdVisits[];
+  const lastWeek = Math.max(...all.map((r) => weekEndMs(r) ?? -Infinity));
+  const rows = all.filter((r) => {
     const t = weekEndMs(r);
     return t !== null && now - t <= maxAge && ILLNESSES.some((i) => percent(r, i.percent) !== null);
   });
@@ -333,8 +333,10 @@ function erCard(feed: FeedReading, now: number): AroundCard {
     title: "Flu, COVID and RSV in the ER",
     basis: "reported",
     summary: rows.length
-      ? `Share of ER visits in the week ending ${week(newest)}: ${listWords(figures)}.`
-      : "Current ER visit figures aren't available right now.",
+      ? `${sentence(listWords(figures))} of ER visits, week ending ${week(newest)}.`
+      : Number.isFinite(lastWeek)
+        ? `No reading since the week ending ${week(lastWeek)}.`
+        : noReading(feed),
     items: [...areas.values()].map((group) => {
       const r = group[0];
       const state = r.geography === "Kansas" ? "KS" : r.geography === "Missouri" ? "MO" : r.geography;

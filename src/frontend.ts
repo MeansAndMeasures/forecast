@@ -459,7 +459,7 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
     <section id="now" class="intro" aria-labelledby="page-title">
       <div class="intro-copy">
         <h1 id="page-title">What is happening around Kansas City right now?</h1>
-        <p>Forecast brings weather, air quality, roads, buses, creeks, airspace notices, and local context into one live picture of both sides of the state line. It reports what was observed, and marks the National Weather Service forecast as a forecast.</p>
+        <p>Weather, air, roads, buses, creeks and parks, live on both sides of the state line.</p>
         <div id="summary" class="field-summary">Loading the latest field state...</div>
       </div>
       <a class="crowdcast-feature" href="/crowdcast">
@@ -539,7 +539,7 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
 
     <section id="around" class="content-section" hidden>
       <div class="section-head">
-        <div><h2>Around the metro</h2><p>Weather ahead, roads, buses, creeks and ER visits, in Kansas and Missouri.</p></div>
+        <h2>Around the metro</h2>
       </div>
       <div class="section-body"><div id="around-grid" class="source-grid"></div></div>
     </section>
@@ -586,7 +586,7 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
   <footer class="site-footer">
     <div class="footer-top">
       <a class="civic-wordmark" href="https://meansandmeasures.com/"><img class="mm-logo" src="https://meansandmeasures.com/means-measures/assets/means-measures-logo-wordmark.png" alt="Means+Measures" width="220" /></a>
-      <p class="footer-note">Forecast is observational infrastructure for the Kansas City metro. Data is observational unless it is marked as a forecast.</p>
+      <p class="footer-note">Forecast is observational infrastructure for the Kansas City metro.</p>
     </div>
     <div class="footer-links" aria-label="Means+Measures">
       <a href="https://meansandmeasures.com/">Means+Measures</a>
@@ -650,6 +650,15 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
       MODOT_ROADS: "https://traveler.modot.org/",
       KDOT_ROADS: "https://www.kandrive.gov/",
       CDC_ED_VISITS: "https://data.cdc.gov/d/rdmq-nq56"
+    };
+
+    const providers = {
+      NWS_FORECAST: "National Weather Service",
+      NWPS: "NOAA",
+      RIDEKC_ALERTS: "RideKC",
+      MODOT_ROADS: "MoDOT",
+      KDOT_ROADS: "KanDrive",
+      CDC_ED_VISITS: "CDC"
     };
 
     const el = (id) => document.getElementById(id);
@@ -793,8 +802,8 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
         <article class="source-card around-card">
           <div class="source-title"><strong>\${esc(c.title)}</strong>\${c.basis === "forecast" ? '<span class="pill">forecast</span>' : ""}</div>
           <p>\${esc(c.summary)}</p>
-          \${c.items.length ? \`<details><summary>See all \${c.items.length}</summary><ul>\${c.items.map((i) => \`<li><b>\${esc(i.name)}</b>\${esc(i.text)}</li>\`).join("")}</ul></details>\` : ""}
-          <p class="muted">\${c.checked_at ? "Checked " + esc(fmtDateMs(c.checked_at)) + ". " : ""}\${c.sources.map((s) => \`<a class="source-attribution" href="\${sourceLinks[s]}">\${esc(sourceMeta[s])} ↗</a>\`).join(" · ")}</p>
+          \${c.items.length ? \`<details><summary>All \${c.items.length}</summary><ul>\${c.items.map((i) => \`<li><b>\${esc(i.name)}</b>\${esc(i.text)}</li>\`).join("")}</ul></details>\` : ""}
+          <p class="muted">\${c.checked_at ? esc(fmtDateMs(c.checked_at)) + " · " : ""}\${c.sources.filter((s) => providers[s]).map((s) => \`<a class="source-attribution" href="\${sourceLinks[s]}">\${esc(providers[s])}</a>\`).join(" · ")}</p>
         </article>\`).join("");
     }
 

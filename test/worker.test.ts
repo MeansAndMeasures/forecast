@@ -436,7 +436,7 @@ test("GET /field/current builds the metro cards from storage without asking the 
   assert.deepEqual(seen.map((u) => new URL(u).host).sort(), ["api.weather.gov", "aviationweather.gov"]);
   assert.equal(body.around.length, 5);
   assert.equal(body.around[0].checked_at, NOW);
-  assert.match(body.around.find((c: any) => c.topic === "roads").summary, /Kansas road reports aren't available right now/);
+  assert.match(body.around.find((c: any) => c.topic === "roads").summary, /No Kansas reading yet/);
   assert.deepEqual(Object.keys(body.snapshots), ["METAR"]);
   assert.deepEqual(Object.keys(body.collation.sources), ["METAR"]);
   const status = Object.fromEntries(body.sources.map((s: any) => [s.name, s.status]));
@@ -451,7 +451,7 @@ test("GET /field/current builds the metro cards from storage without asking the 
   // Six hours without a tick: hourly feeds have lapsed, so the page stops repeating them.
   mock.timers.setTime(NOW + 6 * 60 * MIN);
   const late = await get(env, "/field/current");
-  assert.match(late.body.around.find((c: any) => c.topic === "roads").summary, /Missouri and Kansas road reports aren't available/);
+  assert.match(late.body.around.find((c: any) => c.topic === "roads").summary, /No Missouri reading since Tue 5:00 PM\. No Kansas reading yet/);
   assert.match(late.body.around.find((c: any) => c.topic === "er_visits").summary, /week ending December 12/);
 });
 
@@ -465,5 +465,5 @@ test("an answer of nothing replaces the last answer with records", async () => {
   stubFeeds([["https://lets.ridekc.org/service-alerts", { success: true, result: [] }], ...everyFeed()]);
   await runTick(env);
   const { body } = await get(env, "/field/current");
-  assert.match(body.around.find((c: any) => c.topic === "buses").summary, /^RideKC has no detours or service alerts in effect\./);
+  assert.match(body.around.find((c: any) => c.topic === "buses").summary, /^0 service alerts in effect\./);
 });

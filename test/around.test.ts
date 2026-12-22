@@ -52,21 +52,21 @@ test("a unit nobody has taught it is left out, not guessed", () => {
 
 test("creeks: silent and unrated gauges are never counted as not flooding", () => {
   const c = card("creeks");
-  assert.equal(c.summary, "No flooding at the 2 gauges that have a flood stage and a current reading. 2 gauges aren't reporting.");
+  assert.equal(c.summary, "Below flood stage at 2 gauges. No reading from 2 gauges.");
   assert.equal(c.items.length, 3);
-  assert.match(c.items.find((i) => /Tomahawk/.test(i.name))!.text, /no flood stage set/);
-  assert.match(c.items.find((i) => /Missouri River/.test(i.name))!.text, /forecast to reach minor flooding by Wed/);
+  assert.equal(c.items.find((i) => /Tomahawk/.test(i.name))!.text, "2.1 ft, Tue 4:45 PM");
+  assert.match(c.items.find((i) => /Missouri River/.test(i.name))!.text, /forecast minor flooding Wed/);
 
   const rows = structuredClone(feeds.NWPS.data) as any[];
   rows[0].status.observed.floodCategory = "moderate";
   const wet = card("creeks", { NWPS: { data: rows, checked_at: NOW } });
-  assert.match(wet.summary, /^1 creek or river gauge is at flood stage\./);
+  assert.match(wet.summary, /^Flooding at 1 gauge\. Below flood stage at 1 gauge\./);
   assert.match(wet.items[0].text, /moderate flooding/);
 });
 
 test("buses: only alerts in effect count, upcoming ones say when they start", () => {
   const c = card("buses");
-  assert.equal(c.summary, "RideKC has 1 service alert in effect. 2 buses on 1 route are reporting a position.");
+  assert.equal(c.summary, "1 service alert in effect. 2 buses out on 1 route.");
   assert.deepEqual(c.items, [
     { name: "18th Street Bridge Construction", text: "Detour, until Feb 1" },
     { name: "I-70 closure reroute", text: "Detour, starts Dec 28" },
@@ -75,34 +75,34 @@ test("buses: only alerts in effect count, upcoming ones say when they start", ()
 
 test("roads: both directions are one closure, and each state is counted", () => {
   const c = card("roads");
-  assert.equal(c.summary, "3 road closures and detours reported now: 1 in Missouri and 2 in Kansas. 1 other work zone.");
-  assert.deepEqual(c.items[0], { name: "BENTON BLVD, MO", text: "Northbound and southbound closed, listed through Jun 6. Bridge replacement." });
-  assert.deepEqual(c.items[1], { name: "US 69, KS", text: "Closed, listed through Oct 1. US 69: Road closed." });
-  assert.equal(c.items[2].name, "Road not named, KS");
+  assert.equal(c.summary, "Closed or detoured: 1 road in Missouri and 2 in Kansas. 1 other work zone.");
+  assert.deepEqual(c.items[0], { name: "BENTON BLVD, MO", text: "Northbound and southbound closed, through Jun 6. Bridge replacement." });
+  assert.deepEqual(c.items[1], { name: "US 69, KS", text: "Closed, through Oct 1. US 69: Road closed." });
+  assert.equal(c.items[2].name, "Unnamed road, KS");
 });
 
 test("roads: a state whose feed is down is named, not counted as zero", () => {
   assert.equal(
-    card("roads", { KDOT_ROADS: gone }).summary,
-    "1 road closure or detour reported now: 1 in Missouri. 1 other work zone. Kansas road reports aren't available right now.",
+    card("roads", { KDOT_ROADS: { data: null, checked_at: NOW - 3 * 3_600_000 } }).summary,
+    "Closed or detoured: 1 road in Missouri. 1 other work zone. No Kansas reading since Tue 2:00 PM.",
   );
-  assert.equal(card("roads", { KDOT_ROADS: gone, MODOT_ROADS: gone }).summary, "Missouri and Kansas road reports aren't available right now.");
+  assert.equal(card("roads", { KDOT_ROADS: gone, MODOT_ROADS: gone }).summary, "No Missouri reading yet. No Kansas reading yet.");
   assert.match(card("roads", { KDOT_ROADS: { data: [], checked_at: NOW } }).summary, /0 in Kansas/);
 });
 
 test("ER visits: one line per hospital area, and old weeks are not current", () => {
   const c = card("er_visits");
-  assert.equal(c.summary, "Share of ER visits in the week ending December 12: flu 1.1 to 1.7%, COVID 1% and RSV 0.1%.");
+  assert.equal(c.summary, "Flu 1.1 to 1.7%, COVID 1% and RSV 0.1% of ER visits, week ending December 12.");
   assert.deepEqual(c.items, [
     { name: "Johnson County, KS", text: "Flu 1.7% and steady, COVID 1% and rising, RSV 0.1% and falling" },
     { name: "Clay and Jackson counties, MO", text: "Flu 1.1% and steady, COVID 1% and rising, RSV 0.1% and falling" },
   ]);
-  assert.match(card("er_visits", {}, NOW + 14 * 86_400_000).summary, /aren't available/);
+  assert.match(card("er_visits", {}, NOW + 14 * 86_400_000).summary, /^No reading since the week ending December 12\.$/);
 });
 
 test("with no feeds at all every card says so", () => {
   for (const c of buildAround({}, NOW)) {
-    assert.match(c.summary, /available right now/, c.topic);
+    assert.match(c.summary, /^No .*reading yet\./, c.topic);
     assert.deepEqual(c.items, [], c.topic);
   }
 });

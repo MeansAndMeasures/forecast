@@ -123,14 +123,14 @@ The field for one location, built for this request: Forecast's own area by defau
   "topic": "roads",
   "title": "Road closures",
   "basis": "reported",
-  "summary": "3 road closures and detours reported now: 1 in Missouri and 2 in Kansas. 1 other work zone.",
-  "items": [{ "name": "US 69, KS", "text": "Closed, listed through Oct 1. US 69: Road closed." }],
+  "summary": "Closed or detoured: 1 road in Missouri and 2 in Kansas. 1 other work zone.",
+  "items": [{ "name": "US 69, KS", "text": "Closed, through Oct 1. US 69: Road closed." }],
   "checked_at": 1797980400000,
   "sources": ["MODOT_ROADS", "KDOT_ROADS"]
 }
 ```
 
-`topic` is `weather`, `roads`, `buses`, `creeks` or `er_visits`. `basis` is `forecast` for a prediction and `reported` for everything else. A feed that didn't answer is named in `summary`; it is never counted as zero.
+`topic` is `weather`, `roads`, `buses`, `creeks` or `er_visits`. `basis` is `forecast` for a prediction and `reported` for everything else. A feed that didn't answer reads "No reading since" and when; it is never counted as zero.
 
 ---
 

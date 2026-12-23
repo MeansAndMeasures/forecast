@@ -109,3 +109,16 @@ test.after(() => {
   server.close();
   rmSync(tmp, { recursive: true, force: true });
 });
+
+test("GET /field/current adds the metro cards from the last stored answers", async () => {
+  const now = Date.now();
+  appendSnapshot({ source: "KDOT_ROADS", fetched_at: now, observed_at_min: 1, observed_at_max: 1, data: [] });
+  appendCollation({ collated_at: now, observed_at_min: 100, observed_at_max: 300, sources: {} });
+  const body = (await (await fetch(`${base}/field/current`)).json()) as {
+    around: { topic: string }[];
+    sources: { name: string; status: string }[];
+  };
+  assert.deepEqual(body.around.map((c) => c.topic), ["weather", "roads", "creeks", "er_visits"]);
+  assert.equal(body.sources.find((s) => s.name === "KDOT_ROADS")!.status, "ok");
+  assert.equal(body.sources.find((s) => s.name === "RIDEKC_ALERTS")!.status, "disabled");
+});

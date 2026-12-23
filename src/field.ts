@@ -1,7 +1,7 @@
 import { airnowReadings } from "./sources/airnow";
 import { gustKt } from "./sources/metar";
 import { deriveLatents, DerivedLatent } from "./latents";
-import { registry } from "./sources/registry";
+import { NOTAM_SOURCE_NAME, registry } from "./sources/registry";
 import { AnySource, Snapshot, SourceContext } from "./sources/types";
 import { alertWhat, NwsAlertSchema } from "./sources/nws_alerts";
 import { AroundCard, FeedReading, buildAround } from "./around";
@@ -101,13 +101,16 @@ export function parseFieldLocation(params: URLSearchParams, defaults: FieldDefau
   };
 }
 
+/** Forecast's own area, or one spot someone named. */
+const scopeOf = (location: FieldLocation) => (location.source === "default" ? ("area" as const) : ("point" as const));
+
 export function buildFieldContext(location: FieldLocation, env: Record<string, string | undefined>): SourceContext {
   return {
     lat: location.lat,
     lon: location.lon,
     radiusMiles: location.radiusMiles,
     env,
-    scope: location.source === "default" ? "area" : "point",
+    scope: scopeOf(location),
   };
 }
 
@@ -116,16 +119,10 @@ export async function buildTransientField(
   env: Record<string, string | undefined>,
   sources: AnySource[] = registry,
   now: number = Date.now(),
-  /** Reads context sources from storage. Without it they are fetched like the rest. */
-  stored?: StoredReader,
+  readScheduledNotam?: () => Snapshot<unknown> | null | Promise<Snapshot<unknown> | null>,
 ): Promise<TransientField> {
   const ctx = buildFieldContext(location, env);
   const feeds: Record<string, FeedReading> = {};
-  const context = sources.filter((s) => s.context && s.isEnabled(ctx));
-  const fromStorage = new Set(
-    stored ? sources.filter((s) => s.isEnabled(ctx) && (s.context || (s.metroFromStorage && coversMetro(ctx)))).map((s) => s.name) : [],
-  );
-  const answers = stored && fromStorage.size ? await stored([...fromStorage]) : {};
   const sourceResults: FieldSourceResult[] = [];
   const snapshots: Record<string, Snapshot<unknown>> = {};
 
@@ -135,23 +132,29 @@ export async function buildTransientField(
         sourceResults.push({ name: src.name, status: "disabled", record_count: 0 });
         return;
       }
-      if (fromStorage.has(src.name)) {
-        const a = answers[src.name];
-        const snap = a?.status === "ok" ? a.snapshot : null;
-        const checked = a?.checked_at ?? undefined;
-        if (snap && !src.context) snapshots[src.name] = snap;
-        feeds[src.name] = { data: snap ? snap.data : a?.status === "empty" ? [] : null, checked_at: a?.checked_at ?? null };
-        sourceResults.push({
-          name: src.name,
-          status: a?.status ?? "error",
-          record_count: snap?.data.length ?? 0,
-          fetched_at: checked,
-          ...(snap ? { observed_at_min: snap.observed_at_min, observed_at_max: snap.observed_at_max } : {}),
-          ...(a?.error ? { error: a.error } : {}),
-        });
-        return;
-      }
       try {
+        // NOTAM retrieval belongs to the scheduled fixed-area poll, never a visitor request.
+        if (src.name === NOTAM_SOURCE_NAME) {
+          if (location.lat !== Number(env.USER_LAT ?? KC_DEFAULTS.lat) ||
+              location.lon !== Number(env.USER_LON ?? KC_DEFAULTS.lon) ||
+              location.radiusMiles !== Number(env.RADIUS_MILES ?? KC_DEFAULTS.radiusMiles)) {
+            throw new Error("NOTAM coverage is limited to the scheduled area");
+          }
+          const snap = await readScheduledNotam?.();
+          if (!snap || now < snap.fetched_at || now - snap.fetched_at > 10 * 60_000) {
+            throw new Error("No recent scheduled NOTAM result");
+          }
+          snapshots[src.name] = snap;
+          sourceResults.push({
+            name: src.name,
+            status: snap.data.length ? "ok" : "empty",
+            record_count: snap.data.length,
+            fetched_at: snap.fetched_at,
+            observed_at_min: snap.observed_at_min,
+            observed_at_max: snap.observed_at_max,
+          });
+          return;
+        }
         const data = await src.fetch(ctx);
         if (src.context) feeds[src.name] = { data, checked_at: now };
         if (data.length === 0) {
@@ -187,6 +190,20 @@ export async function buildTransientField(
     }),
   );
 
+  return assembleField(location, sourceResults, snapshots, now, feeds);
+}
+
+/**
+ * Assemble the published field from already-collected batches; no upstream calls.
+ * `feeds` holds what the context sources last said; a disabled one is left out.
+ */
+export function assembleField(
+  location: FieldLocation,
+  sourceResults: FieldSourceResult[],
+  snapshots: Record<string, Snapshot<unknown>>,
+  now: number,
+  feeds: Record<string, FeedReading> = {},
+): TransientField {
   sourceResults.sort((a, b) => a.name.localeCompare(b.name));
   const okSnapshots = Object.values(snapshots);
   const collation = okSnapshots.length
@@ -214,12 +231,13 @@ export async function buildTransientField(
           ),
         },
         (name) => snapshots[name] ?? null,
-        { near: coversMetro(ctx) ? ctx : undefined },
+        { near: coversMetro({ ...location, scope: scopeOf(location) }) ? location : undefined },
       )
     : [];
 
   const labeledLocation = { ...location, label: deriveLocationLabel(location, snapshots) };
-  const observations = Object.values(snapshots).flatMap((snap) => summarizeSnapshot(snap.source, snap.data));
+  const observations = Object.values(snapshots).flatMap((snap) =>
+    snap.source === NOTAM_SOURCE_NAME ? summarizeNotams(snap.data, now) : summarizeSnapshot(snap.source, snap.data));
 
   return {
     generated_at: now,
@@ -228,7 +246,7 @@ export async function buildTransientField(
     collation,
     latents,
     observations,
-    around: context.length ? buildAround(feeds, now) : [],
+    around: Object.keys(feeds).length ? buildAround(feeds, now) : [],
     snapshots,
   };
 }

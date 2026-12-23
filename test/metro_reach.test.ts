@@ -288,7 +288,7 @@ test("the park board keeps downtown's temperature and heat alerts", async () => 
   assert.equal((await board("KSZ105")).heatAlert, true);
 });
 
-test("a page about the metro reads air quality from storage; a page about one spot asks", async () => {
+test("a page reads air quality from the last tick and asks nobody", async () => {
   stubFeeds([
     ["https://aviationweather.gov/", STATIONS],
     ["https://api.weather.gov/alerts/", { features: [] }],
@@ -308,7 +308,7 @@ test("a page about the metro reads air quality from storage; a page about one sp
   assert.ok(page.observations.some((o: any) => /Cameron/.test(o.title)));
 
   await worker.fetch(new Request("https://f.test/field/current?lat=38.5722&lon=-94.8791"), env);
-  assert.deepEqual(asked, ["Miami"]);
+  assert.equal(asked.length, 0);
 });
 
 test("the box asked for never shrinks below the home radius", () => {

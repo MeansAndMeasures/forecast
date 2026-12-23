@@ -77,6 +77,13 @@ export async function latestSnapshot<T = unknown>(db: D1Database, source: Source
   return { ...row, data: JSON.parse(row.data) as T[] };
 }
 
+export async function snapshotById<T = unknown>(db: D1Database, id: number): Promise<Snapshot<T> | null> {
+  const row = await db.prepare(
+    `SELECT id, source, fetched_at, observed_at_min, observed_at_max, data FROM snapshots WHERE id = ?1`,
+  ).bind(id).first<SnapshotRow>();
+  return row ? { ...row, data: JSON.parse(row.data) as T[] } : null;
+}
+
 export async function appendCollation(db: D1Database, c: Collation): Promise<number> {
   const res = await db
     .prepare(

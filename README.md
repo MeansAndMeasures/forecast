@@ -17,11 +17,11 @@ Open the site. **Today** has the temperature, any weather alert, the next few da
 
 It covers 11 counties: Jackson, Clay, Platte, Cass, Ray, Clinton and Lafayette in Missouri, and Johnson, Wyandotte, Leavenworth and Miami in Kansas.
 
-Readings update every 5 minutes, and an open page picks them up by itself.
+Readings are collected every five minutes for the whole Kansas City area. Opening a page reads the most recently published collection, and an open page picks up the next one by itself.
 
 ## Pick a park
 
-Open **[Parks](https://forecast.meansandmeasures.com/parks)**. The busiest and quietest are at the top. Type a name to find one, or press **Near me** for the closest.
+Open **[Parks](https://forecast.meansandmeasures.com/parks)**. The busiest and quietest are at the top. Type a name to find one.
 
 On a hot day, look for water and shade.
 
@@ -35,8 +35,8 @@ Every address below answers in JSON. No key, no sign-up.
 
 | Open this | To get |
 |---|---|
-| [/field/current](https://forecast.meansandmeasures.com/field/current) | Everything on the front page |
-| [/field/current?lat=38.97&lon=-94.62](https://forecast.meansandmeasures.com/field/current?lat=38.97&lon=-94.62) | The same, for one spot |
+| [/public/current](https://forecast.meansandmeasures.com/public/current) | Every reading on the pages |
+| [/field/current](https://forecast.meansandmeasures.com/field/current) | Everything on the front page from the latest five-minute collection |
 | [/crowdcast.json](https://forecast.meansandmeasures.com/crowdcast.json) | The park rankings |
 | [/nearby.json?lat=39.04&lon=-94.59](https://forecast.meansandmeasures.com/nearby.json?lat=39.04&lon=-94.59) | Parks near one spot |
 | [/snapshots/METAR](https://forecast.meansandmeasures.com/snapshots/METAR) | The latest airport weather |

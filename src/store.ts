@@ -145,6 +145,13 @@ export function latestSnapshot<T = unknown>(source: SourceKey): Snapshot<T> | nu
   return { ...row, data: JSON.parse(row.data) as T[] };
 }
 
+export function snapshotById<T = unknown>(id: number): Snapshot<T> | null {
+  const row = db.prepare(
+    `SELECT id, source, fetched_at, observed_at_min, observed_at_max, data FROM snapshots WHERE id = ?`,
+  ).get(id) as ({ id: number; source: SourceKey; fetched_at: number; observed_at_min: number; observed_at_max: number; data: string } | undefined);
+  return row ? { ...row, data: JSON.parse(row.data) as T[] } : null;
+}
+
 export function appendCollation(c: Collation): number {
   const info = insertCollationStmt.run(
     c.collated_at,

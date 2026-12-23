@@ -493,8 +493,6 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
       <div class="statusline"><span id="health-dot" class="dot"></span><span id="health-text">checking</span></div>
       <div class="locationbar">
         <span id="location-label" class="location-name">Kansas City area</span>
-        <button id="use-location" type="button" title="Use browser location">Use my location</button>
-        <button id="reset-location" type="button" title="Reset to Kansas City">Kansas City</button>
       </div>
       <div class="refresh-wrap"><button id="refresh" type="button" title="Refresh">Refresh</button></div>
     </div>
@@ -503,13 +501,7 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
       <summary>Location details &amp; privacy</summary>
       <div id="location-details">Default Kansas City area, 30 mile radius.</div>
       <p class="privacy-note">
-        <b>Your location is not stored.</b> &ldquo;Use my location&rdquo; asks your browser
-        for coordinates and sends them with a single request, only to choose which weather
-        stations, air-quality monitors and parks to read. They build that one response and
-        are then discarded &mdash; not written to the database, not logged, not attached to
-        any identifier, and never shared. Nothing is kept that could reconstruct where you
-        were. Declining the prompt keeps the default Kansas City view, and the
-        <em>Kansas City</em> button clears it at any time.
+        The field is collected every five minutes for the configured area. Refresh reads the latest published field.
       </p>
     </details>
 
@@ -610,9 +602,7 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
       observations: [],
       snapshots: new Map(),
       sourceResults: new Map(),
-      errors: new Map(),
-      locationMode: "default",
-      browserLocation: null
+      errors: new Map()
     };
     const sourceMeta = {
       METAR: "Aviation weather",
@@ -683,17 +673,6 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
         .map((p) => p.replace("/snapshots/", ""));
     }
 
-    function fieldPath() {
-      if (!state.browserLocation) return "/field/current";
-      const p = new URLSearchParams({
-        lat: String(state.browserLocation.lat),
-        lon: String(state.browserLocation.lon),
-        radius: String(state.browserLocation.radiusMiles || 30),
-        location_source: "browser"
-      });
-      return "/field/current?" + p.toString();
-    }
-
     async function load() {
       el("health-text").textContent = "checking";
       el("health-dot").className = "dot";
@@ -708,7 +687,7 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
         el("health-dot").className = "dot bad";
       }
 
-      const [root, field] = await Promise.all([getJson("/"), getJson(fieldPath())]);
+      const [root, field] = await Promise.all([getJson("/"), getJson("/field/current")]);
       state.endpoints = root.endpoints || [];
       state.field = field;
       state.collation = field.collation;
@@ -759,10 +738,10 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
       const loc = state.field && state.field.location;
       const label = loc ? loc.label : "Kansas City area";
       el("location-label").textContent = label;
-      const sourceText = loc && loc.source === "browser" ? "Browser location" : "Kansas City default";
+      const sourceText = "Scheduled field";
       const coords = loc ? loc.lat.toFixed(3) + ", " + loc.lon.toFixed(3) : "39.100, -94.579";
       const radius = loc ? loc.radiusMiles : 30;
-      el("location-details").textContent = sourceText + "; " + coords + "; " + radius + " mile radius.";
+      el("location-details").textContent = sourceText + "; " + coords + "; " + radius + " mile radius. Published " + fmtDateMs(state.field.generated_at) + ".";
     }
 
     function renderWeatherHelp() {
@@ -902,36 +881,6 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
     }
 
     el("refresh").addEventListener("click", () => load().catch(showFatal));
-    el("reset-location").addEventListener("click", () => {
-      state.locationMode = "default";
-      state.browserLocation = null;
-      try { localStorage.removeItem("forecast.browserLocation"); } catch {}
-      load().catch(showFatal);
-    });
-    el("use-location").addEventListener("click", () => {
-      if (!navigator.geolocation) {
-        el("location-label").textContent = "Location unavailable";
-        return;
-      }
-      el("location-label").textContent = "Requesting location";
-      navigator.geolocation.getCurrentPosition((pos) => {
-        state.locationMode = "browser";
-        state.browserLocation = {
-          lat: pos.coords.latitude,
-          lon: pos.coords.longitude,
-          radiusMiles: 30
-        };
-        try { localStorage.setItem("forecast.browserLocation", JSON.stringify(state.browserLocation)); } catch {}
-        load().catch(showFatal);
-      }, () => {
-        el("location-label").textContent = "Kansas City area";
-        el("location-details").textContent = "Browser location was unavailable; using Kansas City default.";
-      }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
-    });
-    try {
-      const saved = localStorage.getItem("forecast.browserLocation");
-      if (saved) state.browserLocation = JSON.parse(saved);
-    } catch {}
     function showFatal(err) {
       el("summary").textContent = err.message || String(err);
       el("health-dot").className = "dot bad";

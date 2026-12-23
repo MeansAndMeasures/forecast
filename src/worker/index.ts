@@ -11,6 +11,7 @@ import {
   maintainPlaceSignals,
   placeSignalHistory,
   recordSourceRun,
+  snapshotById,
   Snapshot,
   SourceRunStatus,
 } from "./store";
@@ -25,14 +26,16 @@ import { renderCrowdcastHtml } from "../crowdcast_page";
 import { renderSourcesHtml } from "../sources_page";
 import { NOTAM_SOURCE_NAME } from "../sources/registry";
 import { NotamIngestRequestSchema, epochSeconds as notamEpoch } from "../notam-schema";
+import { FeedReading } from "../around";
 import { renderFrontendHtml } from "../frontend";
-import { buildTransientField, KC_DEFAULTS, parseFieldLocation } from "../field";
+import { assembleField, FieldSourceResult, KC_DEFAULTS, parseFieldLocation } from "../field";
 import { activeHeatAlert } from "../sources/nws_alerts";
 import { latestStatedObservation } from "../source_policy";
 import { assessSourceHealth } from "../source_health";
 import { isDue, storedReader } from "./context";
 import { currentPublicField, isPage, renderPage } from "./pages";
 import type { PageData } from "../pages/state";
+import type { PublicField } from "../public/contract";
 
 export interface Env {
   DB: D1Database;
@@ -261,14 +264,16 @@ function nearDowntown(env: Env): SourceContext | undefined {
   return coversMetro(ctx) ? ctx : undefined;
 }
 
-type SourceOutcome = { name: string; status: SourceRunStatus; count: number; error?: string; observedAt?: number | null };
+type SourceOutcome = { name: string; status: SourceRunStatus; count: number; error?: string; observedAt?: number | null; snapshotId?: number; checkedAt?: number | null };
+const CURRENT_FIELD = "FIELD_CURRENT";
+type CurrentFieldBatch = { location: ReturnType<typeof parseFieldLocation>; outcomes: SourceOutcome[] };
 
 async function runSource(db: D1Database, src: AnySource, ctx: SourceContext, now: number): Promise<SourceOutcome> {
   if (!src.isEnabled(ctx)) return { name: src.name, status: "disabled", count: 0 };
   try {
     const data = await src.fetch(ctx);
-    if (data.length === 0) return { name: src.name, status: "empty", count: 0 };
-    const { min, max } = src.observedAt(data);
+    if (data.length === 0 && src.name !== NOTAM_SOURCE_NAME) return { name: src.name, status: "empty", count: 0 };
+    const { min, max } = data.length ? src.observedAt(data) : { min: Math.floor(now / 1000), max: Math.floor(now / 1000) };
     const snap: Snapshot<unknown> = {
       source: src.name,
       fetched_at: now,
@@ -278,8 +283,12 @@ async function runSource(db: D1Database, src: AnySource, ctx: SourceContext, now
     };
     // A slow feed often repeats itself; its last snapshot already says this.
     const last = src.context ? await latestSnapshot(db, src.name) : null;
-    if (!last || JSON.stringify(last.data) !== JSON.stringify(data)) await appendSnapshot(db, snap);
-    return { name: src.name, status: "ok", count: data.length, observedAt: latestStatedObservation(src.name, data, now) };
+    if (last && JSON.stringify(last.data) === JSON.stringify(data)) {
+      return { name: src.name, status: "ok", count: data.length, observedAt: latestStatedObservation(src.name, data, now), snapshotId: last.id };
+    }
+    const snapshotId = await appendSnapshot(db, snap);
+    if (data.length === 0) return { name: src.name, status: "empty", count: 0, snapshotId };
+    return { name: src.name, status: "ok", count: data.length, observedAt: latestStatedObservation(src.name, data, now), snapshotId };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return { name: src.name, status: "error", count: 0, error: msg };
@@ -315,6 +324,28 @@ export async function runTick(env: Env): Promise<void> {
   } catch (err) {
     console.log(`source_runs: ${err instanceof Error ? err.message : String(err)}`);
   }
+
+  // A context source not asked this time stands on what it last said.
+  const enabledContext = registry.filter((src) => src.context && src.isEnabled(ctx)).map((src) => src.name);
+  const last = await storedReader(env.DB, now)(enabledContext);
+  const published: SourceOutcome[] = [
+    ...outcomes.filter((o) => !enabledContext.includes(o.name)),
+    ...enabledContext.map((name) => {
+      const a = last[name];
+      return { name, status: a.status, count: a.snapshot?.data.length ?? 0, error: a.error, snapshotId: a.snapshot?.id, checkedAt: a.checked_at };
+    }),
+  ];
+
+  // Publish the result of this one poll as an atomic set of references to
+  // existing snapshots. No second collection, copy of source payloads, or new table.
+  const location = parseFieldLocation(new URLSearchParams(), { ...KC_DEFAULTS, ...ctx });
+  await appendSnapshot<CurrentFieldBatch>(env.DB, {
+    source: CURRENT_FIELD,
+    fetched_at: now,
+    observed_at_min: Math.floor(now / 1000),
+    observed_at_max: Math.floor(now / 1000),
+    data: [{ location, outcomes: published }],
+  });
 
   // Park Crowd-Cast — a per-place correlation over the static registry, keyed to
   // the live field (temperature from METAR). Runs every tick, independent of
@@ -375,19 +406,12 @@ export async function runTick(env: Env): Promise<void> {
   }
 }
 
-function requestLocation(env: Env, params: URLSearchParams) {
-  return parseFieldLocation(params, {
-    ...KC_DEFAULTS,
-    lat: Number(env.USER_LAT ?? KC_DEFAULTS.lat),
-    lon: Number(env.USER_LON ?? KC_DEFAULTS.lon),
-    radiusMiles: Number(env.RADIUS_MILES ?? KC_DEFAULTS.radiusMiles),
-  });
-}
-
-async function publicField(env: Env) {
+/** The public field from the last collections, or null before the first one is published. */
+async function publicField(env: Env): Promise<PublicField | null> {
+  if (!(await latestSnapshot(env.DB, CURRENT_FIELD))) return null;
   const now = Date.now();
-  const vars = env as unknown as Record<string, string | undefined>;
-  return currentPublicField(env.DB, requestLocation(env, new URLSearchParams()), vars, storedReader(env.DB, now), now);
+  const location = parseFieldLocation(new URLSearchParams(), { ...KC_DEFAULTS, ...buildContext(env) });
+  return currentPublicField(env.DB, location, env as unknown as Record<string, string | undefined>, storedReader(env.DB, now), now);
 }
 
 /** What a page needs, and no more. A part that can't be read is left out; the page still opens. */
@@ -479,13 +503,38 @@ export default {
       }
     }
 
-    if (url.pathname === "/public/current") return json(await publicField(env));
+    if (url.pathname === "/public/current") {
+      const field = await publicField(env);
+      return field ? json(field) : json({ error: "waiting_for_scheduled_field" }, 503);
+    }
 
     if (url.pathname === "/field/current") {
       try {
-        const vars = env as unknown as Record<string, string | undefined>;
-        const now = Date.now();
-        return json(await buildTransientField(requestLocation(env, url.searchParams), vars, registry, now, storedReader(env.DB, now)));
+        // Query parameters remain validated for existing clients; the returned
+        // coverage is the location actually collected by the scheduled tick.
+        parseFieldLocation(url.searchParams, { ...KC_DEFAULTS, ...buildContext(env) });
+        const published = await latestSnapshot<CurrentFieldBatch>(env.DB, CURRENT_FIELD);
+        if (!published?.data[0]) return json({ error: "waiting_for_scheduled_field" }, 503);
+        const { location, outcomes } = published.data[0];
+        const snapshots: Record<string, Snapshot<unknown>> = {};
+        const feeds: Record<string, FeedReading> = {};
+        const results: FieldSourceResult[] = await Promise.all(outcomes.map(async (o) => {
+          const snap = o.snapshotId === undefined ? null : await snapshotById(env.DB, o.snapshotId);
+          // Context sources carry the time they last answered, and feed the cards.
+          const context = o.checkedAt !== undefined;
+          if (context) feeds[o.name] = { data: snap?.data ?? (o.status === "empty" ? [] : null), checked_at: o.checkedAt ?? null };
+          if (o.snapshotId !== undefined && !snap) {
+            return { name: o.name, status: "error", record_count: 0, error: "Published batch unavailable" };
+          }
+          if (snap && !context) snapshots[o.name] = snap;
+          return {
+            name: o.name, status: o.status, record_count: o.count,
+            ...(o.status === "ok" || o.status === "empty" ? { fetched_at: o.checkedAt ?? published.fetched_at } : {}),
+            ...(snap ? { observed_at_min: snap.observed_at_min, observed_at_max: snap.observed_at_max } : {}),
+            ...(o.error ? { error: o.error } : {}),
+          };
+        }));
+        return json(assembleField(location, results, snapshots, published.fetched_at, feeds));
       } catch (err) {
         return json({ error: err instanceof Error ? err.message : "invalid_location" }, 400);
       }

@@ -12,7 +12,6 @@ const API: Array<[string, string]> = [
   ["/latents?name=aqi_max", "One signal over time"],
   ["/collations/latest", "Newest collation"],
   ["/crowdcast.json", "Park crowd forecast"],
-  ["/nearby.json?lat=39.04&lon=-94.59", "Parks near a point"],
 ];
 const DOCS = "https://github.com/MeansAndMeasures/forecast/blob/prime/docs";
 

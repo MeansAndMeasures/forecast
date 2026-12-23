@@ -279,7 +279,6 @@ async function metroMonitors(ctx: SourceContext): Promise<AirNowObservation[]> {
 
 export const airnowSource: Source<AirNowObservation> = {
   name: "AIRNOW",
-  metroFromStorage: true,
   cadenceMs: 5 * 60 * 1000,
   schema: AirNowResponseSchema,
   isEnabled(ctx: SourceContext) {

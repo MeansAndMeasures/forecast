@@ -11,17 +11,16 @@ export type Park = {
   neighborhood_canopy_index?: number | null;
   water_feature?: boolean;
   holc_grade?: string | null;
-  distance_mi?: number;
 };
-export type Board = { generated_at: number; parks: Park[]; picks?: Record<"closest" | "least_crowded" | "coolest", Park | null> };
+export type Board = { generated_at: number; parks: Park[] };
 export type Latent = { name: string; value: number; ts: number };
 
 export type PageData = { field: PublicField | null; parks: Board | null; latents: Latent[] | null };
 
 export type PageProps = PageData & {
   path: string;
-  /** Present once the page's script is running: parks by distance from the visitor. */
-  live?: { locating: "idle" | "asking" | "refused"; locate: () => void; reset: () => void };
+  /** The page's script is running, so controls that need it can show. */
+  live?: boolean;
 };
 
 const TZ = "America/Chicago";

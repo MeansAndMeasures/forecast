@@ -44,12 +44,6 @@ export interface Source<T = unknown> {
    * - leaves the source out of the hourly cross-source collation.
    */
   context?: boolean;
-  /**
-   * Set when covering the whole metro takes many requests to a rate-limited
-   * service. Pages about Forecast's own area then read the last stored answer;
-   * a request for one spot is still fetched live.
-   */
-  metroFromStorage?: boolean;
 }
 
 /** Fetch JSON, failing loudly on any non-2xx answer. */

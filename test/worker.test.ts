@@ -438,7 +438,7 @@ test("GET /field/current builds the metro cards from storage without asking the 
 
   const seen = stubFeeds(everyFeed());
   const { body } = await get(env, "/field/current");
-  assert.deepEqual(seen.map((u) => new URL(u).host).sort(), ["api.weather.gov", "aviationweather.gov"]);
+  assert.deepEqual(seen, []);
   assert.equal(body.around.length, 5);
   assert.equal(body.around[0].checked_at, NOW);
   assert.match(body.around.find((c: any) => c.topic === "roads").summary, /No Kansas reading yet/);
@@ -448,15 +448,22 @@ test("GET /field/current builds the metro cards from storage without asking the 
   assert.equal(status.NWPS, "ok");
   assert.equal(status.KDOT_ROADS, "error");
 
-  // Outside the metro there are no cards.
-  const far = await get(env, "/field/current?lat=40.7&lon=-74");
-  assert.deepEqual(far.body.around, []);
-  assert.equal(far.body.sources.find((s: any) => s.name === "NWPS").status, "disabled");
+  // A tick that skips the hourly feeds still shows them, at the time they answered.
+  mock.timers.setTime(NOW + 5 * MIN);
+  await runTick(env);
+  const next = (await get(env, "/field/current")).body;
+  assert.equal(next.generated_at, NOW + 5 * MIN);
+  assert.equal(next.around.length, 5);
+  assert.equal(next.sources.find((s: any) => s.name === "NWPS").fetched_at, NOW);
+  assert.equal(next.sources.find((s: any) => s.name === "KDOT_ROADS").status, "ok");
+  assert.equal(new Set(next.sources.map((s: any) => s.name)).size, next.sources.length);
 
-  // Six hours without a tick: hourly feeds have lapsed, so the page stops repeating them.
+  // Six hours of failed asks: hourly feeds have lapsed, so the page stops repeating them.
   mock.timers.setTime(NOW + 6 * 60 * MIN);
+  stubFeeds([["https://traveler.modot.org/", new Error("down")], ["https://ks.carsprogram.org/", new Error("down")], ["https://data.cdc.gov/", new Error("down")], ...everyFeed()]);
+  await runTick(env);
   const late = await get(env, "/field/current");
-  assert.match(late.body.around.find((c: any) => c.topic === "roads").summary, /No Missouri reading since Tue 5:00 PM\. No Kansas reading yet/);
+  assert.match(late.body.around.find((c: any) => c.topic === "roads").summary, /No Missouri reading since Tue 5:00 PM\. No Kansas reading since/);
   assert.match(late.body.around.find((c: any) => c.topic === "er_visits").summary, /week ending December 12/);
 });
 
@@ -484,6 +491,7 @@ test("each page arrives finished at its own address, and nothing upstream can cl
   const evil = "</script><script>alert(1)</script> $& $1";
   await appendSnapshot(env.DB, { source: "NWS_ALERTS", fetched_at: AT, observed_at_min: 0, observed_at_max: 0, data: [{ ...ADVISORY, instruction: evil }] });
   await appendSnapshot(env.DB, { source: "METAR", fetched_at: AT, observed_at_min: 0, observed_at_max: 0, data: METAR });
+  await appendSnapshot(env.DB, { source: "FIELD_CURRENT", fetched_at: AT, observed_at_min: 0, observed_at_max: 0, data: [{}] });
   for (const source of ["NWS_ALERTS", "METAR"]) await recordSourceRun(env.DB, { source, ran_at: AT, status: "ok", record_count: 1, observed_at: AT });
 
   const titles = new Set<string>();
@@ -528,6 +536,7 @@ test("every site map link lands on a section that page draws", async () => {
       }
     }
     assert.equal(body.match(/<h1>/g).length, 1, path);
+    assert.doesNotMatch(body, /Near me|geolocation|your location/i, path);
     const marks = (body.replace(/<script id="first"[\s\S]*/, "").match(/Preliminary/g) ?? []).length;
     assert.equal(/OpenStreetMap|EPA AirNow/.test(body.replace(/<script id="first"[\s\S]*/, "")), path === "/sources", `${path}: credits stay on the sources page`);
     assert.equal(marks > 0, path === "/" || path === "/air", `${path}: the mark goes with an air reading only`);
@@ -541,6 +550,12 @@ test("a page still opens when its readings can't be loaded, and the older page s
     assert.equal(res.status, 200, path);
     assert.match(body, /<main id="main">/);
   }
+  // Before the first scheduled run: a plain page, and a 503 for the data.
+  const waiting = envWith(fakeD1(), { ASSETS: assets() });
+  for (const { path } of PAGES) assert.equal((await open(waiting, path)).res.status, 200, path);
+  assert.match((await open(waiting, "/")).body, /<h1>No reading<\/h1>[\s\S]*Readings update every 5 minutes\./);
+  const early = await get(waiting, "/public/current");
+  assert.deepEqual([early.res.status, early.body], [503, { error: "waiting_for_scheduled_field" }]);
   const unbuilt = await open(envWith(fakeD1(), { ASSETS: assets("", 404) }), "/");
   assert.match(unbuilt.body, /<html/i);
 });
@@ -575,5 +590,95 @@ test("buses stay off, card included, until RideKC registration", async () => {
   for (const { path } of PAGES) {
     const page = (await open(envWith(env.DB as any, { RIDEKC_REGISTERED: undefined, ASSETS: assets() }), path)).body;
     assert.doesNotMatch(page.replace(/<script id="first"[\s\S]*/, ""), /\bbus(es)?\b|RideKC/i, path);
+  }
+});
+
+test("every public current-field read serves the scheduled tick only; empty polls replace older results", async () => {
+  const db = fakeD1();
+  const env = envWith(db, {
+    FAA_NMS_CLIENT_ID: "fixture",
+    FAA_NMS_CLIENT_SECRET: "fixture",
+    FAA_NMS_BASE_URL: "https://notam-fixture.test",
+    FAA_NMS_AUTH_URL: "https://notam-fixture.test/token",
+  });
+  let queryCount = 0;
+  let upstreamCount = 0;
+  let payload: unknown = { data: { geojson: [{ properties: { coreNOTAMData: { notam: {
+    id: "fixture", number: "TEST", location: "TEST", issued: "2026-12-22T00:00:00Z",
+    text: "Synthetic notice for cache regression test", effectiveStart: "2026-12-22T00:00:00Z",
+  } } } }] } };
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input instanceof Request ? input.url : input);
+    upstreamCount++;
+    if (url === "https://notam-fixture.test/token") {
+      return new Response(JSON.stringify({ access_token: "fixture", expires_in: 1799 }));
+    }
+    if (url.startsWith("https://notam-fixture.test/")) {
+      queryCount++;
+      return new Response(JSON.stringify(payload));
+    }
+    if (url.startsWith("https://aviationweather.gov/")) return new Response(JSON.stringify(METAR_FIXTURE));
+    if (url.startsWith("https://api.weather.gov/alerts/")) {
+      return new Response(JSON.stringify({ type: "FeatureCollection", features: [] }));
+    }
+    throw new Error("unmocked upstream");
+  }) as typeof fetch;
+
+  const realNow = Date.now;
+  let now = Date.parse("2026-12-22T12:00:00Z");
+  Date.now = () => now;
+  const status = (field: any) => field.sources.find((s: any) => s.name === "NOTAM");
+  try {
+    assert.equal((await get(env, "/field/current")).res.status, 503);
+    assert.equal(upstreamCount, 0);
+    await runTick(env);
+    assert.equal(queryCount, 1);
+    const afterTick = upstreamCount;
+
+    for (let i = 0; i < 3; i++) {
+      const field = (await get(env, "/field/current")).body;
+      assert.equal(status(field).status, "ok");
+      assert.equal(field.generated_at, now);
+      assert.equal(status(field).fetched_at, now);
+      assert.equal(field.snapshots.NOTAM.data.length, 1);
+    }
+    const custom = (await get(env, "/field/current?lat=0&lon=0")).body;
+    assert.equal(status(custom).status, "ok");
+    assert.equal(custom.location.label, "Kansas City area");
+    assert.equal(custom.generated_at, now);
+    assert.equal(upstreamCount, afterTick);
+    assert.equal(queryCount, 1);
+
+    // An optional pushed batch is independently retained, not treated as the poll.
+    await appendSnapshot(db, { source: "NOTAM", fetched_at: now + 1, observed_at_min: 1, observed_at_max: 1, data: [{ id: "relay" }] });
+    assert.equal((await get(env, "/field/current")).body.snapshots.NOTAM.data[0].id, "fixture");
+
+    now += 5 * 60_000;
+    payload = { data: { geojson: [] } };
+    await runTick(env);
+    assert.equal(queryCount, 2);
+    const empty = (await get(env, "/field/current")).body;
+    assert.equal(status(empty).status, "empty");
+    assert.equal(status(empty).fetched_at, now);
+    assert.deepEqual(empty.snapshots.NOTAM.data, []);
+    assert.deepEqual((await get(env, "/snapshots/NOTAM")).body.data, []);
+    assert.equal(empty.collation.sources.NOTAM.record_count, 0);
+
+    now += 11 * 60_000;
+    const stale = (await get(env, "/field/current")).body;
+    assert.equal(stale.generated_at, empty.generated_at, "refresh does not invent a new collection time");
+    assert.deepEqual(stale, empty, "identical scheduled field until the next tick");
+
+    payload = { data: {} };
+    await runTick(env);
+    assert.equal(queryCount, 3);
+    const failed = (await get(env, "/field/current")).body;
+    assert.equal(status(failed).status, "error");
+    assert.equal(failed.snapshots.NOTAM, undefined);
+    assert.equal(queryCount, 3);
+    // Failure never destroys the saved successful batch.
+    assert.deepEqual((await get(env, "/snapshots/NOTAM")).body.data, []);
+  } finally {
+    Date.now = realNow;
   }
 });

@@ -48,7 +48,8 @@ export function roadName(names: string[]): string | null {
   const rank = (n: string) => order.findIndex((p) => n.startsWith(p));
   const road = [...new Set(signs)].sort((a, b) => rank(a) - rank(b))[0];
   const tagged = all.filter((n) => /^(CST|CRD) /.test(n)).map((n) => n.slice(4));
-  const plain = all.filter((n) => STREET.test(n) && !/^(CST|CRD|BK|RP) /.test(n));
+  // MoDOT repeats a ramp without its "RP", so "IS70E TO MYRTLE AVE" is no street.
+  const plain = all.filter((n) => STREET.test(n) && !/^(CST|CRD|BK|RP) | TO /.test(n));
   const street = [...tagged, ...plain][0];
   if (road) return street ? `${road} (${streetName(street)})` : road;
   if (street) return streetName(street);

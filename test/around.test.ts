@@ -98,6 +98,7 @@ test("roads: names and work read like signs, from the forms both states send", (
     [["10TH ST", "CST 10TH ST"], "10th St"],
     [["S CHURCH ST"], "S Church St"],
     [["IS70E TO RTHH", "RP IS70E TO RTHH"], "Ramp from I-70 east to Route HH"],
+    [["IS70E TO MYRTLE AVE", "RP IS70E TO MYRTLE AVE"], "Ramp from I-70 east to Myrtle Ave"],
     [["KS 7"], "K-7"],
     [["I-135"], "I-135"],
     [[""], null],

@@ -42,7 +42,7 @@ function handle(req: IncomingMessage, res: ServerResponse) {
         lon: config.user.lon,
         radiusMiles: config.user.radiusMiles,
       });
-      buildTransientField(location, process.env)
+      buildTransientField(location, process.env, undefined, Date.now(), () => latestSnapshot("NOTAM"))
         .then((field) => json(res, 200, field))
         .catch((err) => json(res, 500, { error: err instanceof Error ? err.message : String(err) }));
       return;

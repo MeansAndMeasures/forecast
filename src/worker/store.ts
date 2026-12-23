@@ -77,6 +77,18 @@ export async function latestSnapshot<T = unknown>(db: D1Database, source: Source
   return { ...row, data: JSON.parse(row.data) as T[] };
 }
 
+/** Exact saved batch, so an optional pushed batch cannot masquerade as the scheduled query. */
+export async function snapshotAt<T = unknown>(db: D1Database, source: SourceKey, fetchedAt: number): Promise<Snapshot<T> | null> {
+  const row = await db
+    .prepare(
+      `SELECT id, source, fetched_at, observed_at_min, observed_at_max, data
+       FROM snapshots WHERE source = ?1 AND fetched_at = ?2 ORDER BY id DESC LIMIT 1`,
+    )
+    .bind(source, fetchedAt)
+    .first<SnapshotRow>();
+  return row ? { ...row, data: JSON.parse(row.data) as T[] } : null;
+}
+
 export async function appendCollation(db: D1Database, c: Collation): Promise<number> {
   const res = await db
     .prepare(

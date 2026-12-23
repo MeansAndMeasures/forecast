@@ -1,7 +1,7 @@
 import { airnowReadings } from "./sources/airnow";
 import { gustKt } from "./sources/metar";
 import { deriveLatents, DerivedLatent } from "./latents";
-import { registry } from "./sources/registry";
+import { NOTAM_SOURCE_NAME, registry } from "./sources/registry";
 import { AnySource, Snapshot, SourceContext } from "./sources/types";
 import { alertWhat, NwsAlertSchema } from "./sources/nws_alerts";
 
@@ -101,6 +101,7 @@ export async function buildTransientField(
   env: Record<string, string | undefined>,
   sources: AnySource[] = registry,
   now: number = Date.now(),
+  readScheduledNotam?: () => Snapshot<unknown> | null | Promise<Snapshot<unknown> | null>,
 ): Promise<TransientField> {
   const ctx = buildFieldContext(location, env);
   const sourceResults: FieldSourceResult[] = [];
@@ -113,6 +114,28 @@ export async function buildTransientField(
         return;
       }
       try {
+        // NOTAM retrieval belongs to the scheduled fixed-area poll, never a visitor request.
+        if (src.name === NOTAM_SOURCE_NAME) {
+          if (location.lat !== Number(env.USER_LAT ?? KC_DEFAULTS.lat) ||
+              location.lon !== Number(env.USER_LON ?? KC_DEFAULTS.lon) ||
+              location.radiusMiles !== Number(env.RADIUS_MILES ?? KC_DEFAULTS.radiusMiles)) {
+            throw new Error("NOTAM coverage is limited to the scheduled area");
+          }
+          const snap = await readScheduledNotam?.();
+          if (!snap || now < snap.fetched_at || now - snap.fetched_at > 10 * 60_000) {
+            throw new Error("No recent scheduled NOTAM result");
+          }
+          snapshots[src.name] = snap;
+          sourceResults.push({
+            name: src.name,
+            status: snap.data.length ? "ok" : "empty",
+            record_count: snap.data.length,
+            fetched_at: snap.fetched_at,
+            observed_at_min: snap.observed_at_min,
+            observed_at_max: snap.observed_at_max,
+          });
+          return;
+        }
         const data = await src.fetch(ctx);
         if (data.length === 0) {
           sourceResults.push({ name: src.name, status: "empty", record_count: 0, fetched_at: now });

@@ -365,3 +365,87 @@ test("runTick records each source's outcome, writes the crowd-cast and collates"
   assert.equal(c.res.status, 200);
   assert.deepEqual(Object.keys(c.body.sources), ["METAR"]);
 });
+
+test("NOTAM public reads are cache-only; successful empty polls replace older results", async () => {
+  const db = fakeD1();
+  const env = envWith(db, {
+    FAA_NMS_CLIENT_ID: "fixture",
+    FAA_NMS_CLIENT_SECRET: "fixture",
+    FAA_NMS_BASE_URL: "https://notam-fixture.test",
+    FAA_NMS_AUTH_URL: "https://notam-fixture.test/token",
+  });
+  let queryCount = 0;
+  let payload: unknown = { data: { geojson: [{ properties: { coreNOTAMData: { notam: {
+    id: "fixture", number: "TEST", location: "TEST", issued: "2026-12-22T00:00:00Z",
+    text: "Synthetic notice for cache regression test", effectiveStart: "2026-12-22T00:00:00Z",
+  } } } }] } };
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url === "https://notam-fixture.test/token") {
+      return new Response(JSON.stringify({ access_token: "fixture", expires_in: 1799 }));
+    }
+    if (url.startsWith("https://notam-fixture.test/")) {
+      queryCount++;
+      return new Response(JSON.stringify(payload));
+    }
+    if (url.startsWith("https://aviationweather.gov/")) return new Response(JSON.stringify(METAR_FIXTURE));
+    if (url.startsWith("https://api.weather.gov/alerts/")) {
+      return new Response(JSON.stringify({ type: "FeatureCollection", features: [] }));
+    }
+    throw new Error("unmocked upstream");
+  }) as typeof fetch;
+
+  const realNow = Date.now;
+  let now = Date.parse("2026-12-22T12:00:00Z");
+  Date.now = () => now;
+  const status = (field: any) => field.sources.find((s: any) => s.name === "NOTAM");
+  try {
+    assert.equal(status((await get(env, "/field/current")).body).status, "error");
+    assert.equal(queryCount, 0);
+    await runTick(env);
+    assert.equal(queryCount, 1);
+
+    for (let i = 0; i < 3; i++) {
+      const field = (await get(env, "/field/current")).body;
+      assert.equal(status(field).status, "ok");
+      assert.equal(status(field).fetched_at, now);
+      assert.equal(field.snapshots.NOTAM.data.length, 1);
+    }
+    const custom = (await get(env, "/field/current?lat=0&lon=0")).body;
+    assert.equal(status(custom).status, "error");
+    assert.equal(custom.snapshots.NOTAM, undefined);
+    assert.equal(queryCount, 1);
+
+    // An optional pushed batch is independently retained, not treated as the poll.
+    await appendSnapshot(db, { source: "NOTAM", fetched_at: now + 1, observed_at_min: 1, observed_at_max: 1, data: [{ id: "relay" }] });
+    assert.equal((await get(env, "/field/current")).body.snapshots.NOTAM.data[0].id, "fixture");
+
+    now += 5 * 60_000;
+    payload = { data: { geojson: [] } };
+    await runTick(env);
+    assert.equal(queryCount, 2);
+    const empty = (await get(env, "/field/current")).body;
+    assert.equal(status(empty).status, "empty");
+    assert.equal(status(empty).fetched_at, now);
+    assert.deepEqual(empty.snapshots.NOTAM.data, []);
+    assert.deepEqual((await get(env, "/snapshots/NOTAM")).body.data, []);
+    assert.equal(empty.collation.sources.NOTAM.record_count, 0);
+
+    now += 11 * 60_000;
+    const stale = (await get(env, "/field/current")).body;
+    assert.equal(status(stale).status, "error");
+    assert.equal(stale.snapshots.NOTAM, undefined);
+
+    payload = { data: {} };
+    await runTick(env);
+    assert.equal(queryCount, 3);
+    const failed = (await get(env, "/field/current")).body;
+    assert.equal(status(failed).status, "error");
+    assert.equal(failed.snapshots.NOTAM, undefined);
+    assert.equal(queryCount, 3);
+    // Failure never destroys the saved successful batch.
+    assert.deepEqual((await get(env, "/snapshots/NOTAM")).body.data, []);
+  } finally {
+    Date.now = realNow;
+  }
+});

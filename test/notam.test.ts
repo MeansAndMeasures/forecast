@@ -100,3 +100,13 @@ test("NOTAM is a polled source and is listed once", () => {
   assert.ok(sourceNames().includes("NOTAM"));
   assert.equal(knownSourceNames().filter((n) => n === "NOTAM").length, 1);
 });
+
+test("NMS distinguishes an explicit empty result from an unrecognized envelope", () => {
+  assert.deepEqual(parseNmsBody({ data: { geojson: [] } }), []);
+  for (const bad of [{}, { data: {} }, { data: { geojson: null } }, { error: "upstream error" }]) {
+    assert.throws(() => parseNmsBody(bad), /NMS payload not recognized/);
+  }
+  assert.throws(() => parseNmsBody({
+    data: { geojson: [{ properties: { coreNOTAMData: { notam: {} } } }] },
+  }), /no valid NOTAM records/);
+});

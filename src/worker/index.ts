@@ -11,6 +11,7 @@ import {
   maintainPlaceSignals,
   placeSignalHistory,
   recordSourceRun,
+  snapshotAt,
   Snapshot,
   SourceRunStatus,
 } from "./store";
@@ -248,8 +249,8 @@ async function runSource(db: D1Database, src: AnySource, ctx: SourceContext, now
   if (!src.isEnabled(ctx)) return { name: src.name, status: "disabled", count: 0 };
   try {
     const data = await src.fetch(ctx);
-    if (data.length === 0) return { name: src.name, status: "empty", count: 0 };
-    const { min, max } = src.observedAt(data);
+    if (data.length === 0 && src.name !== NOTAM_SOURCE_NAME) return { name: src.name, status: "empty", count: 0 };
+    const { min, max } = data.length ? src.observedAt(data) : { min: Math.floor(now / 1000), max: Math.floor(now / 1000) };
     const snap: Snapshot<unknown> = {
       source: src.name,
       fetched_at: now,
@@ -258,6 +259,7 @@ async function runSource(db: D1Database, src: AnySource, ctx: SourceContext, now
       data,
     };
     await appendSnapshot(db, snap);
+    if (data.length === 0) return { name: src.name, status: "empty", count: 0 };
     return { name: src.name, status: "ok", count: data.length, observedAt: latestStatedObservation(src.name, data, now) };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -420,7 +422,12 @@ export default {
           lon: Number(env.USER_LON ?? KC_DEFAULTS.lon),
           radiusMiles: Number(env.RADIUS_MILES ?? KC_DEFAULTS.radiusMiles),
         });
-        return json(await buildTransientField(location, env as unknown as Record<string, string | undefined>));
+        return json(await buildTransientField(location, env as unknown as Record<string, string | undefined>, registry, Date.now(), async () => {
+          const run = (await listSourceRuns(env.DB)).find((r) => r.source === NOTAM_SOURCE_NAME);
+          if (!run || (run.status !== "ok" && run.status !== "empty")) return null;
+          const snap = await snapshotAt(env.DB, NOTAM_SOURCE_NAME, run.ran_at);
+          return snap && snap.data.length === run.record_count ? snap : null;
+        }));
       } catch (err) {
         return json({ error: err instanceof Error ? err.message : "invalid_location" }, 400);
       }

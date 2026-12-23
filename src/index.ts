@@ -33,8 +33,8 @@ async function runSource(src: AnySource, ctx: SourceContext, now: number): Promi
   if (!src.isEnabled(ctx)) return { kind: "disabled" };
   const data = await src.fetch(ctx);
   lastFetched.set(src.name, now);
-  if (data.length === 0) return { kind: "empty" };
-  const { min, max } = src.observedAt(data);
+  if (data.length === 0 && src.name !== "NOTAM") return { kind: "empty" };
+  const { min, max } = data.length ? src.observedAt(data) : { min: Math.floor(now / 1000), max: Math.floor(now / 1000) };
   const snap: Snapshot<unknown> = {
     source: src.name,
     fetched_at: now,
@@ -43,6 +43,7 @@ async function runSource(src: AnySource, ctx: SourceContext, now: number): Promi
     data,
   };
   appendSnapshot(snap);
+  if (data.length === 0) return { kind: "empty" };
   return { kind: "ok", count: data.length };
 }
 

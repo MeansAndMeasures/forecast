@@ -72,7 +72,7 @@ const NmsFeatureSchema = z
 
 const NmsResponseSchema = z
   .object({
-    data: z.object({ geojson: z.array(NmsFeatureSchema).default([]) }).passthrough().default({ geojson: [] }),
+    data: z.object({ geojson: z.array(NmsFeatureSchema) }).passthrough(),
   })
   .passthrough();
 
@@ -179,6 +179,9 @@ export function parseNmsBody(raw: unknown): NotamRecord[] {
     const r = nmsFeatureToRecord(f);
     if (r) byId.set(r.id, r);
   }
+  if (parsed.data.data.geojson.length && byId.size === 0) {
+    throw new Error("NMS returned features but no valid NOTAM records");
+  }
   return [...byId.values()];
 }
 
@@ -248,7 +251,7 @@ export async function fetchNmsNotams(cfg: NmsConfig, ctx: SourceContext, now = D
 
 export const notamSource: Source<NotamRecord> = {
   name: "NOTAM",
-  cadenceMs: 15 * 60 * 1000,
+  cadenceMs: 5 * 60 * 1000,
   schema: z.array(NotamRecordSchema),
   isEnabled(ctx: SourceContext) {
     return nmsConfig(ctx.env) !== undefined;

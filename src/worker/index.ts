@@ -11,7 +11,7 @@ import {
   maintainPlaceSignals,
   placeSignalHistory,
   recordSourceRun,
-  snapshotAt,
+  snapshotById,
   Snapshot,
   SourceRunStatus,
 } from "./store";
@@ -25,7 +25,7 @@ import { renderCrowdcastHtml } from "../crowdcast_page";
 import { NOTAM_SOURCE_NAME } from "../sources/registry";
 import { NotamIngestRequestSchema, epochSeconds as notamEpoch } from "../notam-schema";
 import { renderFrontendHtml } from "../frontend";
-import { buildTransientField, KC_DEFAULTS, parseFieldLocation } from "../field";
+import { assembleField, FieldSourceResult, KC_DEFAULTS, parseFieldLocation } from "../field";
 import { activeHeatAlert } from "../sources/nws_alerts";
 import { latestStatedObservation } from "../source_policy";
 import { assessSourceHealth } from "../source_health";
@@ -243,7 +243,9 @@ function buildContext(env: Env): SourceContext {
   };
 }
 
-type SourceOutcome = { name: string; status: SourceRunStatus; count: number; error?: string; observedAt?: number | null };
+type SourceOutcome = { name: string; status: SourceRunStatus; count: number; error?: string; observedAt?: number | null; snapshotId?: number };
+const CURRENT_FIELD = "FIELD_CURRENT";
+type CurrentFieldBatch = { location: ReturnType<typeof parseFieldLocation>; outcomes: SourceOutcome[] };
 
 async function runSource(db: D1Database, src: AnySource, ctx: SourceContext, now: number): Promise<SourceOutcome> {
   if (!src.isEnabled(ctx)) return { name: src.name, status: "disabled", count: 0 };
@@ -258,9 +260,9 @@ async function runSource(db: D1Database, src: AnySource, ctx: SourceContext, now
       observed_at_max: max,
       data,
     };
-    await appendSnapshot(db, snap);
-    if (data.length === 0) return { name: src.name, status: "empty", count: 0 };
-    return { name: src.name, status: "ok", count: data.length, observedAt: latestStatedObservation(src.name, data, now) };
+    const snapshotId = await appendSnapshot(db, snap);
+    if (data.length === 0) return { name: src.name, status: "empty", count: 0, snapshotId };
+    return { name: src.name, status: "ok", count: data.length, observedAt: latestStatedObservation(src.name, data, now), snapshotId };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return { name: src.name, status: "error", count: 0, error: msg };
@@ -292,6 +294,17 @@ export async function runTick(env: Env): Promise<void> {
   } catch (err) {
     console.log(`source_runs: ${err instanceof Error ? err.message : String(err)}`);
   }
+
+  // Publish the result of this one poll as an atomic set of references to
+  // existing snapshots. No second collection, copy of source payloads, or new table.
+  const location = parseFieldLocation(new URLSearchParams(), { ...KC_DEFAULTS, ...ctx });
+  await appendSnapshot<CurrentFieldBatch>(env.DB, {
+    source: CURRENT_FIELD,
+    fetched_at: now,
+    observed_at_min: Math.floor(now / 1000),
+    observed_at_max: Math.floor(now / 1000),
+    data: [{ location, outcomes }],
+  });
 
   // Park Crowd-Cast — a per-place correlation over the static registry, keyed to
   // the live field (temperature from METAR). Runs every tick, independent of
@@ -416,18 +429,27 @@ export default {
 
     if (url.pathname === "/field/current") {
       try {
-        const location = parseFieldLocation(url.searchParams, {
-          ...KC_DEFAULTS,
-          lat: Number(env.USER_LAT ?? KC_DEFAULTS.lat),
-          lon: Number(env.USER_LON ?? KC_DEFAULTS.lon),
-          radiusMiles: Number(env.RADIUS_MILES ?? KC_DEFAULTS.radiusMiles),
-        });
-        return json(await buildTransientField(location, env as unknown as Record<string, string | undefined>, registry, Date.now(), async () => {
-          const run = (await listSourceRuns(env.DB)).find((r) => r.source === NOTAM_SOURCE_NAME);
-          if (!run || (run.status !== "ok" && run.status !== "empty")) return null;
-          const snap = await snapshotAt(env.DB, NOTAM_SOURCE_NAME, run.ran_at);
-          return snap && snap.data.length === run.record_count ? snap : null;
+        // Query parameters remain validated for existing clients; the returned
+        // coverage is the location actually collected by the scheduled tick.
+        parseFieldLocation(url.searchParams, { ...KC_DEFAULTS, ...buildContext(env) });
+        const published = await latestSnapshot<CurrentFieldBatch>(env.DB, CURRENT_FIELD);
+        if (!published?.data[0]) return json({ error: "waiting_for_scheduled_field" }, 503);
+        const { location, outcomes } = published.data[0];
+        const snapshots: Record<string, Snapshot<unknown>> = {};
+        const results: FieldSourceResult[] = await Promise.all(outcomes.map(async (o) => {
+          const snap = o.snapshotId === undefined ? null : await snapshotById(env.DB, o.snapshotId);
+          if (o.snapshotId !== undefined && !snap) {
+            return { name: o.name, status: "error", record_count: 0, error: "Published batch unavailable" };
+          }
+          if (snap) snapshots[o.name] = snap;
+          return {
+            name: o.name, status: o.status, record_count: o.count,
+            ...(o.status === "ok" || o.status === "empty" ? { fetched_at: published.fetched_at } : {}),
+            ...(snap ? { observed_at_min: snap.observed_at_min, observed_at_max: snap.observed_at_max } : {}),
+            ...(o.error ? { error: o.error } : {}),
+          };
         }));
+        return json(assembleField(location, results, snapshots, published.fetched_at));
       } catch (err) {
         return json({ error: err instanceof Error ? err.message : "invalid_location" }, 400);
       }

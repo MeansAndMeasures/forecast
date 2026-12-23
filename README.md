@@ -8,11 +8,7 @@ Open the site. The line at the top sums it up. Scroll down for the weather at ea
 
 Readings update every 5 minutes. Press **Refresh** to get the newest.
 
-## See it for where you are
-
-Press **Use my location** and say yes when your browser asks. The page switches to your spot. Press **Kansas City** to switch back.
-
-Forecast uses your location for that one answer and never saves it. Your own browser remembers it until you press **Kansas City**.
+The field covers the configured Kansas City area. Opening or refreshing it reads the most recently published five-minute collection.
 
 ## Pick a park
 
@@ -30,8 +26,7 @@ Every address below answers in JSON. No key, no sign-up.
 
 | Open this | To get |
 |---|---|
-| [/field/current](https://forecast.meansandmeasures.com/field/current) | Everything on the front page |
-| [/field/current?lat=38.97&lon=-94.62](https://forecast.meansandmeasures.com/field/current?lat=38.97&lon=-94.62) | The same, for one spot |
+| [/field/current](https://forecast.meansandmeasures.com/field/current) | Everything on the front page from the latest five-minute collection |
 | [/crowdcast.json](https://forecast.meansandmeasures.com/crowdcast.json) | The park rankings |
 | [/nearby.json?lat=39.04&lon=-94.59](https://forecast.meansandmeasures.com/nearby.json?lat=39.04&lon=-94.59) | Parks near one spot |
 | [/snapshots/METAR](https://forecast.meansandmeasures.com/snapshots/METAR) | The latest airport weather |

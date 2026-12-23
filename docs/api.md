@@ -222,15 +222,14 @@ Receives a batch of canonical NOTAM records from the optional SWIM relay (`relay
 
 ## Location privacy
 
-Two endpoints accept caller coordinates: `GET /field/current` and `GET /nearby.json`.
+The public `GET /field/current` reads the last published five-minute collection for
+the configured field. It makes no upstream requests, including when callers supply
+valid legacy coordinates; response `location` and `generated_at` identify the
+actual sampled area and tick. Before the first publication it returns 503
+(`waiting_for_scheduled_field`).
 
-Coordinates are used **only** to build the single response they accompany — selecting which
-weather stations, air-quality monitors and parks to read, and computing distance. They are
-**NOT** written to any table, **NOT** logged, **NOT** associated with any identifier or
-session, and **NOT** shared with third parties. Neither path performs a database write.
-
-`GET /nearby.json` restates this in its own payload under `privacy`, so the guarantee
-travels with the data rather than living only in this document.
+`GET /nearby.json` accepts caller coordinates to compute distances from stored
+park data. It does not persist the coordinates or perform a database write.
 
 ---
 

@@ -1,8 +1,8 @@
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
-import { latentsByName, latestCollation, latestLatents, latestSnapshot } from "./store";
-import { knownSourceNames } from "./sources/registry";
+import { latentsByName, latestCollation, latestLatents, latestSnapshot, snapshotById, Snapshot } from "./store";
+import { knownSourceNames, registry } from "./sources/registry";
 import { renderFrontendHtml } from "./frontend";
-import { buildTransientField, KC_DEFAULTS, parseFieldLocation } from "./field";
+import { assembleField, FieldSourceResult, KC_DEFAULTS, parseFieldLocation } from "./field";
 import { config } from "./config";
 
 function json(res: ServerResponse, status: number, body: unknown) {
@@ -36,16 +36,21 @@ function handle(req: IncomingMessage, res: ServerResponse) {
 
   if (url.pathname === "/field/current") {
     try {
-      const location = parseFieldLocation(url.searchParams, {
-        ...KC_DEFAULTS,
-        lat: config.user.lat,
-        lon: config.user.lon,
-        radiusMiles: config.user.radiusMiles,
+      const defaults = { ...KC_DEFAULTS, ...config.user };
+      parseFieldLocation(url.searchParams, defaults);
+      const location = parseFieldLocation(new URLSearchParams(), defaults);
+      const c = latestCollation();
+      if (!c) return json(res, 503, { error: "waiting_for_scheduled_field" });
+      const snapshots: Record<string, Snapshot<unknown>> = {};
+      const results: FieldSourceResult[] = registry.map((src) => {
+        const ref = c.sources[src.name];
+        const snap = ref ? snapshotById(ref.snapshot_id) : null;
+        if (!snap) return { name: src.name, status: "error", record_count: 0, error: "No scheduled batch" };
+        snapshots[src.name] = snap;
+        return { name: src.name, status: snap.data.length ? "ok" : "empty", record_count: snap.data.length,
+          fetched_at: snap.fetched_at, observed_at_min: snap.observed_at_min, observed_at_max: snap.observed_at_max };
       });
-      buildTransientField(location, process.env, undefined, Date.now(), () => latestSnapshot("NOTAM"))
-        .then((field) => json(res, 200, field))
-        .catch((err) => json(res, 500, { error: err instanceof Error ? err.message : String(err) }));
-      return;
+      return json(res, 200, assembleField(location, results, snapshots, c.collated_at));
     } catch (err) {
       return json(res, 400, { error: err instanceof Error ? err.message : "invalid_location" });
     }

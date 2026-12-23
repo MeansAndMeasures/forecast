@@ -168,6 +168,16 @@ export async function buildTransientField(
     }),
   );
 
+  return assembleField(location, sourceResults, snapshots, now);
+}
+
+/** Assemble the published field from already-collected batches; no upstream calls. */
+export function assembleField(
+  location: FieldLocation,
+  sourceResults: FieldSourceResult[],
+  snapshots: Record<string, Snapshot<unknown>>,
+  now: number,
+): TransientField {
   sourceResults.sort((a, b) => a.name.localeCompare(b.name));
   const okSnapshots = Object.values(snapshots);
   const collation = okSnapshots.length
@@ -199,7 +209,8 @@ export async function buildTransientField(
     : [];
 
   const labeledLocation = { ...location, label: deriveLocationLabel(location, snapshots) };
-  const observations = Object.values(snapshots).flatMap((snap) => summarizeSnapshot(snap.source, snap.data));
+  const observations = Object.values(snapshots).flatMap((snap) =>
+    snap.source === NOTAM_SOURCE_NAME ? summarizeNotams(snap.data, now) : summarizeSnapshot(snap.source, snap.data));
 
   return {
     generated_at: now,

@@ -366,7 +366,7 @@ test("runTick records each source's outcome, writes the crowd-cast and collates"
   assert.deepEqual(Object.keys(c.body.sources), ["METAR"]);
 });
 
-test("NOTAM public reads are cache-only; successful empty polls replace older results", async () => {
+test("every public current-field read serves the scheduled tick only; empty polls replace older results", async () => {
   const db = fakeD1();
   const env = envWith(db, {
     FAA_NMS_CLIENT_ID: "fixture",
@@ -375,12 +375,14 @@ test("NOTAM public reads are cache-only; successful empty polls replace older re
     FAA_NMS_AUTH_URL: "https://notam-fixture.test/token",
   });
   let queryCount = 0;
+  let upstreamCount = 0;
   let payload: unknown = { data: { geojson: [{ properties: { coreNOTAMData: { notam: {
     id: "fixture", number: "TEST", location: "TEST", issued: "2026-12-22T00:00:00Z",
     text: "Synthetic notice for cache regression test", effectiveStart: "2026-12-22T00:00:00Z",
   } } } }] } };
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input);
+    upstreamCount++;
     if (url === "https://notam-fixture.test/token") {
       return new Response(JSON.stringify({ access_token: "fixture", expires_in: 1799 }));
     }
@@ -400,20 +402,24 @@ test("NOTAM public reads are cache-only; successful empty polls replace older re
   Date.now = () => now;
   const status = (field: any) => field.sources.find((s: any) => s.name === "NOTAM");
   try {
-    assert.equal(status((await get(env, "/field/current")).body).status, "error");
-    assert.equal(queryCount, 0);
+    assert.equal((await get(env, "/field/current")).res.status, 503);
+    assert.equal(upstreamCount, 0);
     await runTick(env);
     assert.equal(queryCount, 1);
+    const afterTick = upstreamCount;
 
     for (let i = 0; i < 3; i++) {
       const field = (await get(env, "/field/current")).body;
       assert.equal(status(field).status, "ok");
+      assert.equal(field.generated_at, now);
       assert.equal(status(field).fetched_at, now);
       assert.equal(field.snapshots.NOTAM.data.length, 1);
     }
     const custom = (await get(env, "/field/current?lat=0&lon=0")).body;
-    assert.equal(status(custom).status, "error");
-    assert.equal(custom.snapshots.NOTAM, undefined);
+    assert.equal(status(custom).status, "ok");
+    assert.equal(custom.location.label, "Kansas City area");
+    assert.equal(custom.generated_at, now);
+    assert.equal(upstreamCount, afterTick);
     assert.equal(queryCount, 1);
 
     // An optional pushed batch is independently retained, not treated as the poll.
@@ -433,8 +439,8 @@ test("NOTAM public reads are cache-only; successful empty polls replace older re
 
     now += 11 * 60_000;
     const stale = (await get(env, "/field/current")).body;
-    assert.equal(status(stale).status, "error");
-    assert.equal(stale.snapshots.NOTAM, undefined);
+    assert.equal(stale.generated_at, empty.generated_at, "refresh does not invent a new collection time");
+    assert.deepEqual(stale, empty, "identical scheduled field until the next tick");
 
     payload = { data: {} };
     await runTick(env);

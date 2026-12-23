@@ -34,10 +34,18 @@ export function Parks(page: PageProps) {
     : [["Busiest", top(-1)], ["Quietest", top(1)]];
   return (
     <>
-      <Lead page={page} title="Parks">
+      <Lead field={page.field} title="Parks">
         {list.length > 0
           ? <dl class="facts tall">{facts.map(([k, v]) => v && <div key={k}><dt class="ui">{k}</dt><dd>{v}</dd></div>)}</dl>
           : <p class="say">No reading</p>}
+        {live && (
+          <p class="ui near">
+            {picks
+              ? <button type="button" class="action" onClick={live.reset}>All parks</button>
+              : <button type="button" class="action" onClick={live.locate} disabled={live.locating === "asking"}>Near me</button>}
+            <span role="status">{live.locating === "asking" ? "Finding you" : live.locating === "refused" ? "Turn on location in your browser" : ""}</span>
+          </p>
+        )}
       </Lead>
       {list.length > 0 && (
         <Part title={picks ? "Parks near you" : "All parks"} at={time(board!.generated_at, page.field?.generated_at ?? board!.generated_at)} id="all">

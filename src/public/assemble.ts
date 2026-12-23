@@ -73,10 +73,8 @@ export function assemblePublicField(input: AssembleInput): PublicField {
   };
 }
 
-function placeLabel(place: AssembleInput["place"]): string {
-  if (place.source === "default") return "Kansas City";
-  return inMetro(place) ? countyLabel(nearestCounty(place)) : `${place.lat.toFixed(2)}, ${place.lon.toFixed(2)}`;
-}
+/** The configured field, by name: Kansas City anywhere in the metro, its coordinates elsewhere. */
+const placeLabel = (at: AssembleInput["place"]): string => (inMetro(at) ? "Kansas City" : `${at.lat.toFixed(2)}, ${at.lon.toFixed(2)}`);
 
 function nearestCounty(at: { lat: number; lon: number }) {
   const miles = (c: { lat: number; lon: number }) => milesBetween(at.lat, at.lon, c.lat, c.lon);

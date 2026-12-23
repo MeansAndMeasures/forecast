@@ -384,10 +384,10 @@ function requestLocation(env: Env, params: URLSearchParams) {
   });
 }
 
-async function publicField(env: Env, params: URLSearchParams) {
+async function publicField(env: Env) {
   const now = Date.now();
   const vars = env as unknown as Record<string, string | undefined>;
-  return currentPublicField(env.DB, requestLocation(env, params), vars, storedReader(env.DB, now), now);
+  return currentPublicField(env.DB, requestLocation(env, new URLSearchParams()), vars, storedReader(env.DB, now), now);
 }
 
 /** What a page needs, and no more. A part that can't be read is left out; the page still opens. */
@@ -402,7 +402,7 @@ async function pageData(env: Env, path: string): Promise<PageData> {
     }
   };
   const [field, parks, latents] = await Promise.all([
-    read("public field", true, () => publicField(env, new URLSearchParams())),
+    read("public field", true, () => publicField(env)),
     read("parks", path === "/" || path === "/parks", () => buildCrowdcastResponse(env)),
     read("latents", path === "/data", () => latestLatents(env.DB)),
   ]);
@@ -479,13 +479,7 @@ export default {
       }
     }
 
-    if (url.pathname === "/public/current") {
-      try {
-        return json(await publicField(env, url.searchParams));
-      } catch (err) {
-        return json({ error: err instanceof Error ? err.message : "invalid_location" }, 400);
-      }
-    }
+    if (url.pathname === "/public/current") return json(await publicField(env));
 
     if (url.pathname === "/field/current") {
       try {

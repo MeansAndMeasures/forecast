@@ -58,7 +58,7 @@ export function Today(page: PageProps & { field: PublicField }) {
   return (
     <>
       <Lead
-        page={page}
+        field={field}
         title={s ? `${s.temperature_f}°F${s.sky ? `, ${s.sky.toLowerCase()}` : ""}` : "No temperature reading"}
         aside={<Metro stations={field.stations} />}
       >

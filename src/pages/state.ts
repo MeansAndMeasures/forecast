@@ -20,10 +20,8 @@ export type PageData = { field: PublicField | null; parks: Board | null; latents
 
 export type PageProps = PageData & {
   path: string;
-  /** A visitor chose their own spot. */
-  near?: boolean;
-  /** Present once the page's script is running. */
-  live?: { locating: "idle" | "asking" | "refused"; locate: () => void; reset: () => void; loading: boolean };
+  /** Present once the page's script is running: parks by distance from the visitor. */
+  live?: { locating: "idle" | "asking" | "refused"; locate: () => void; reset: () => void };
 };
 
 const TZ = "America/Chicago";

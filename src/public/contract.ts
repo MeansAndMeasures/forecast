@@ -114,7 +114,6 @@ export const PublicFieldSchema = z.object({
     lat: z.number(),
     lon: z.number(),
     radius_miles: z.number(),
-    source: z.enum(["default", "query", "browser"]),
   }),
   /** One line for link previews: "54°F Downtown, overcast, wind NW 15 mph." */
   summary: z.string().min(1),

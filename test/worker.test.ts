@@ -545,28 +545,21 @@ test("a page still opens when its readings can't be loaded, and the older page s
   assert.match(unbuilt.body, /<html/i);
 });
 
-test("GET /public/current reads storage for the metro and asks upstream only for a visitor's spot", async () => {
+test("GET /public/current and the pages read the scheduled collection and never ask a feed", async () => {
   clearGridCellCache();
   mock.timers.enable({ apis: ["Date"], now: NOW });
-  const env = envWith();
-  const feeds: [string, unknown][] = [["https://aviationweather.gov/", METAR.slice(1)], ...everyFeed()];
-  stubFeeds(feeds);
+  const env = envWith(fakeD1(), { ASSETS: assets() });
+  stubFeeds([["https://aviationweather.gov/", METAR.slice(1)], ...everyFeed()]);
   await runTick(env);
 
-  const quiet = stubFeeds([]);
+  const asked = stubFeeds([]);
   const { body } = await get(env, "/public/current");
-  assert.deepEqual(quiet, []);
   assert.equal(PublicFieldSchema.parse(body).around.length, 5);
   assert.equal(body.forecast.county, "Jackson County, MO");
   assert.ok(body.stations.length > 0);
-
-  const asked = stubFeeds(feeds);
-  const mine = await get(env, "/public/current?lat=38.8814&lon=-94.8191&location_source=browser");
-  assert.deepEqual([...new Set(asked.map((u) => new URL(u).host))].sort(), ["api.weather.gov", "aviationweather.gov"]);
-  assert.equal(mine.body.forecast.county, "Johnson County, KS");
-  assert.equal(mine.body.coverage.find((c: any) => c.source === "METAR").state, "reporting");
-
-  assert.equal((await get(env, "/public/current?lat=99&lon=0")).res.status, 400);
+  assert.deepEqual((await get(env, "/public/current?lat=38.8814&lon=-94.8191")).body, body, "a visitor's coordinates change nothing");
+  for (const { path } of PAGES) await open(env, path);
+  assert.deepEqual(asked, []);
 });
 
 test("buses stay off, card included, until RideKC registration", async () => {

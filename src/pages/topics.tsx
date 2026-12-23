@@ -26,7 +26,7 @@ export function Weather(page: Props) {
   const checked = field.alerts_checked_at;
   return (
     <>
-      <Lead page={page} title="Weather" aside={<Metro stations={field.stations} />}>
+      <Lead field={page.field} title="Weather" aside={<Metro stations={field.stations} />}>
         <p class="say">{card(field, "weather")?.summary}</p>
       </Lead>
       <div id="alerts">
@@ -63,7 +63,7 @@ export function Air(page: Props) {
   const er = card(field, "er_visits");
   return (
     <>
-      <Lead page={page} title={top ? `Air quality ${top.aqi}, ${top.category}` : "No air quality reading"}>
+      <Lead field={page.field} title={top ? `Air quality ${top.aqi}, ${top.category}` : "No air quality reading"}>
         {top && <p class="say">{top.pollutant}, {top.site}, {time(top.observed_at, field.generated_at)}<Preliminary /></p>}
       </Lead>
       <Part title="Air quality" id="quality">
@@ -75,7 +75,7 @@ export function Air(page: Props) {
         </ol>
       </Part>
       {isOn(field, "FIRMS") && (
-        <Part title="Fires" at={field.place.source === "default" ? "Kansas City metro" : `Within ${field.place.radius_miles} miles`} id="fires">
+        <Part title="Fires" at="Kansas City metro" id="fires">
           <p class="say">{field.fires === null ? "No reading" : field.fires === 0 ? "None" : field.fires}</p>
         </Part>
       )}
@@ -90,7 +90,7 @@ export function Roads(page: Props) {
   const buses = card(field, "buses");
   return (
     <>
-      <Lead page={page} title={siteMap(field).find((p) => p.path === page.path)!.name}>
+      <Lead field={page.field} title={siteMap(field).find((p) => p.path === page.path)!.name}>
         <p class="say">{roads?.summary}</p>
         {buses && <p class="say">{buses.summary}</p>}
       </Lead>

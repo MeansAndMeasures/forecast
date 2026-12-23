@@ -5,14 +5,14 @@ import { PageProps, time } from "./state";
 const STATE: Record<Coverage["state"], string> = { reporting: "On", none_found: "On, none found", not_reporting: "No reading", off: "Off" };
 const API: Array<[string, string]> = [
   ["/public/current", "The readings on these pages"],
-  ["/public/current?lat=39.0997&lon=-94.5786&radius=30", "The readings for a point"],
-  ["/field/current", "Readings, signals and raw records for a point"],
+  ["/field/current", "Readings, signals and raw records"],
   ["/sources/status", "Feed runs and health"],
   ["/snapshots/METAR", "Raw records from one feed"],
   ["/latents/latest", "Newest signals"],
   ["/latents?name=aqi_max", "One signal over time"],
   ["/collations/latest", "Newest collation"],
   ["/crowdcast.json", "Park crowd forecast"],
+  ["/nearby.json?lat=39.04&lon=-94.59", "Parks near a point"],
 ];
 const DOCS = "https://github.com/MeansAndMeasures/forecast/blob/prime/docs";
 
@@ -21,7 +21,7 @@ export function Data({ field, latents, ...page }: PageProps) {
   const feeds = field?.coverage.filter((c) => c.state !== "off") ?? [];
   return (
     <>
-      <Lead page={{ ...page, field, latents, live: undefined, near: false }} title="Data">
+      <Lead field={field} title="Data">
         {field && <p class="say">{feeds.length} feeds, {latents?.length ?? 0} signals.</p>}
       </Lead>
       {field && (

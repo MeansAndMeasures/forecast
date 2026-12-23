@@ -5,7 +5,7 @@
 import { h } from "preact";
 import { renderToString } from "preact-render-to-string";
 import type { FeedReading } from "../around";
-import { buildFieldContext, buildTransientField, FieldLocation, StoredReader } from "../field";
+import { buildFieldContext, FieldLocation, StoredReader } from "../field";
 import { assemblePublicField, StoredBatch } from "../public/assemble";
 import type { PublicField } from "../public/contract";
 import { Page } from "../pages/page";
@@ -17,7 +17,7 @@ import { latestSnapshot, listSourceRuns } from "./store";
 
 export const isPage = (path: string): boolean => PAGES.some((p) => p.path === path);
 
-/** Core sources come from storage for the metro, and live for a visitor's own spot. */
+/** The field as last collected for the configured area. Reads storage only; nothing here asks a feed. */
 export async function currentPublicField(
   db: D1Database,
   location: FieldLocation,
@@ -28,30 +28,13 @@ export async function currentPublicField(
   const core = registry.filter((s) => !s.context);
   const ctx = buildFieldContext(location, vars);
   const context = registry.filter((s) => s.context && s.isEnabled(ctx)).map((s) => s.name);
-  const [runRows, answers] = await Promise.all([listSourceRuns(db).catch((): SourceRunRecord[] => []), stored(context)]);
+  const [runRows, answers, latest] = await Promise.all([
+    listSourceRuns(db).catch((): SourceRunRecord[] => []),
+    stored(context),
+    Promise.all(core.map(async (s) => [s.name, await latestSnapshot(db, s.name)] as const)),
+  ]);
   const runs = new Map<string, SourceRunRecord>(runRows.map((r) => [r.source, r]));
-  let batches: Record<string, StoredBatch | null>;
-
-  if (location.source === "default") {
-    batches = Object.fromEntries(await Promise.all(core.map(async (s) => [s.name, await latestSnapshot(db, s.name)] as const)));
-  } else {
-    const live = await buildTransientField(location, vars, core, now);
-    batches = live.snapshots;
-    for (const s of live.sources) {
-      const ok = s.status === "ok" || s.status === "empty";
-      runs.set(s.name, {
-        source: s.name,
-        ran_at: now,
-        status: s.status,
-        record_count: s.record_count,
-        error: s.error ?? null,
-        last_ok_at: s.status === "ok" ? now : null,
-        last_error_at: s.status === "error" ? now : null,
-        last_success_at: ok ? now : null,
-        last_observed_at: s.observed_at_max ? s.observed_at_max * 1000 : null,
-      });
-    }
-  }
+  const batches: Record<string, StoredBatch | null> = Object.fromEntries(latest);
 
   const feeds: Record<string, FeedReading> = {};
   for (const name of context) {
@@ -60,7 +43,7 @@ export async function currentPublicField(
   }
   return assemblePublicField({
     now,
-    place: { lat: location.lat, lon: location.lon, radius_miles: location.radiusMiles, source: location.source },
+    place: { lat: location.lat, lon: location.lon, radius_miles: location.radiusMiles },
     sources: registry.map((s) => s.name),
     batches,
     feeds,

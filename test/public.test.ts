@@ -22,7 +22,7 @@ const JACKSON = { county: "Jackson", state: "MO", fips: "29095", gridId: "EAX", 
 function input(over: Partial<AssembleInput> = {}): AssembleInput {
   return {
     now: AT,
-    place: { lat: 39.0997, lon: -94.5786, radius_miles: 30, source: "default" },
+    place: { lat: 39.0997, lon: -94.5786, radius_miles: 30 },
     sources: registry.map((s) => s.name),
     batches: {
       METAR: { fetched_at: AT, data: METAR },
@@ -101,11 +101,10 @@ test("an empty answer replaces the batch before it", () => {
   assert.equal(f.alerts_checked_at, AT);
 });
 
-test("a visitor's spot takes its nearest station and county; outside the metro there is no county forecast", () => {
-  const near = assemblePublicField(input({ place: { lat: 38.95, lon: -94.38, radius_miles: 30, source: "browser" } }));
+test("the configured field takes its nearest station and county; outside the metro there is no county forecast", () => {
+  const near = assemblePublicField(input({ place: { lat: 38.95, lon: -94.38, radius_miles: 30 } }));
   assert.equal(near.stations[0].name, "Lee's Summit");
-  assert.match(near.place.label, / County, (MO|KS)$/);
-  const far = assemblePublicField(input({ place: { lat: 41.88, lon: -87.63, radius_miles: 30, source: "browser" } }));
+  const far = assemblePublicField(input({ place: { lat: 41.88, lon: -87.63, radius_miles: 30 } }));
   assert.equal(far.forecast, null);
   assert.deepEqual(far.around, []);
   assert.equal(far.place.label, "41.88, -87.63");

@@ -4,31 +4,30 @@ What's happening around Kansas City right now: **https://forecast.meansandmeasur
 
 ## See what's going on
 
-Open the site. The line at the top sums it up. Under **Around the metro** are the next 24 hours of weather, closed roads, creek levels, and flu, COVID and RSV in the ER. Press **All** on a card for the full list.
+Open the site. **Today** has the temperature, any weather alert, the next few days and what's happening around town. The menu goes to the rest:
+
+| Page | What's there |
+|---|---|
+| [Weather](https://forecast.meansandmeasures.com/weather) | Alerts, the next few days, every county, each weather station, creeks and rivers |
+| [Air and health](https://forecast.meansandmeasures.com/air) | Air quality, fires, and flu, COVID and RSV in the ER |
+| [Roads](https://forecast.meansandmeasures.com/roads) | Closed and detoured roads in both states |
+| [Parks](https://forecast.meansandmeasures.com/parks) | How busy and how shady each park is |
+| [Data](https://forecast.meansandmeasures.com/data) | Every feed, its latest reading and the raw records |
+| [Sources](https://forecast.meansandmeasures.com/sources) | Who the readings come from |
 
 It covers 11 counties: Jackson, Clay, Platte, Cass, Ray, Clinton and Lafayette in Missouri, and Johnson, Wyandotte, Leavenworth and Miami in Kansas.
 
-Readings update every 5 minutes. Press **Refresh** to get the newest.
-
-## See it for where you are
-
-Press **Use my location** and say yes when your browser asks. The page switches to your spot. Press **Kansas City** to switch back.
-
-Forecast uses your location for that one answer and never saves it. Your own browser remembers it until you press **Kansas City**.
+Readings update every 5 minutes, and an open page picks them up by itself.
 
 ## Pick a park
 
-Open **[Park Crowd-Cast](https://forecast.meansandmeasures.com/crowdcast)**. Parks run from busiest to quietest, with a line on why. Scroll to the bottom for the quiet ones.
+Open **[Parks](https://forecast.meansandmeasures.com/parks)**. The busiest and quietest are at the top. Type a name to find one, or press **Near me** for the closest.
 
-On a hot day, look for water and shade. A heat alert shows at the top.
+On a hot day, look for water and shade.
 
 ## Get help in bad weather
 
-During a heat or cold warning, the front page shows links to shelter, rides, utility help and medical care. They're always at **[KC help](https://meansandmeasures.com/kc/crisis)**.
-
-## See who the readings come from
-
-Open **[Sources](https://forecast.meansandmeasures.com/sources)**.
+During a heat or cold warning, Today and Weather show links to shelter, rides, utility help and medical care. They're always at **[KC help](https://meansandmeasures.com/kc/crisis)**.
 
 ## Take the data
 

@@ -7,7 +7,7 @@ export function Sources(page: PageProps) {
   const off = new Set(page.field?.coverage.filter((c) => c.state === "off").map((c) => c.source));
   const credits = creditsFor((source) => !off.has(source), page.field?.generated_at ?? Date.now());
   return (
-    <Lead page={{ ...page, live: undefined, near: false }} title="Sources">
+    <Lead field={page.field} title="Sources">
       <Table head={["Reading", "Source"]} rows={credits.map((c) => [
         c.what,
         <><a href={c.url}>{c.credit}</a>{c.license && <>, <a href={c.license.url}>{c.license.name}</a></>}</>,

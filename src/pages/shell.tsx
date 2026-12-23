@@ -1,6 +1,5 @@
 import type { ComponentChildren } from "preact";
 import type { PublicField } from "../public/contract";
-import type { PageProps } from "./state";
 
 type On = (field: PublicField) => boolean;
 type PageDef = { path: string; name: string; title: string; parts: Array<[name: string, id: string, on?: On]> };
@@ -50,11 +49,11 @@ export function Part(p: { title: ComponentChildren; at?: string | null; id?: str
 }
 
 /** The top of a page: the place, the main reading and, when there is one, the map. */
-export function Lead({ page, title, children, aside }: { page: PageProps; title: ComponentChildren; children: ComponentChildren; aside?: ComponentChildren }) {
+export function Lead({ field, title, children, aside }: { field: PublicField | null; title: ComponentChildren; children: ComponentChildren; aside?: ComponentChildren }) {
   return (
     <div class="lead">
       <div>
-        <Place {...page} />
+        <p class="place ui">{field?.place.label ?? "Kansas City"}</p>
         <h1>{title}</h1>
         <div class="bar" aria-hidden="true" />
         {children}
@@ -71,24 +70,6 @@ export function Table({ head, rows }: { head: string[]; rows: ComponentChildren[
         <thead class="ui"><tr>{head.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
         <tbody>{rows.map((r, n) => <tr key={n}>{r.map((c, i) => (i === 0 ? <th key={i} scope="row">{c}</th> : <td key={i}>{c}</td>))}</tr>)}</tbody>
       </table>
-    </div>
-  );
-}
-
-function Place({ field, near, live }: PageProps) {
-  return (
-    <div class="place ui">
-      <span>{field?.place.label ?? "Kansas City"}</span>
-      {live && (near
-        ? <button type="button" class="action" onClick={live.reset}>Kansas City</button>
-        : <button type="button" class="action" onClick={live.locate} disabled={live.locating === "asking"}>Near me</button>)}
-      {live && (
-        <span role="status">
-          {live.loading && "Loading"}
-          {live.locating === "asking" && "Finding you"}
-          {live.locating === "refused" && "Turn on location in your browser"}
-        </span>
-      )}
     </div>
   );
 }

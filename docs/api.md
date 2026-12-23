@@ -65,7 +65,7 @@ A browser gets a finished page at `/`, `/weather`, `/air`, `/roads`, `/parks`, `
 
 Worker only. The readings the pages show: alerts, stations nearest first, air quality highest first, the next few forecast periods, the metro cards, and each source's state. Shape: `src/public/contract.ts`. Every reading names an entry in `evidence`.
 
-Without parameters it reads the latest stored records for the metro. With `lat` and `lon` (and optional `radius` in miles) it asks the point sources live, and stores nothing. A bad location is a `400`.
+It reads the last scheduled collection for the configured field, asks no feed, and takes no parameters.
 
 ---
 

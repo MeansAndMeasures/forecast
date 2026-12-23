@@ -19,7 +19,7 @@ function Body(page: PageProps) {
   const View = VIEWS[page.path] ?? Today;
   if (page.field) return <View {...page} field={page.field} />;
   return (
-    <Lead page={page} title="No reading">
+    <Lead field={page.field} title="No reading">
       <Links to={[["Weather", "https://www.weather.gov/eax/"], ["Air quality", "https://www.airnow.gov/"]]} />
     </Lead>
   );

@@ -107,6 +107,7 @@ test("roads: names and work read like signs, from the forms both states send", (
   assert.equal(workWords("SIDEWALK/ADA IMPROVEMENTS", []), "Sidewalk/ADA improvements.");
   assert.equal(workWords("Closed To Thru Traffic, Major Road Construction", []), "Closed to thru traffic, major road construction.");
   assert.equal(workWords("US 69: Road closed.", ["US 69"]), "");
+  assert.equal(workWords("Closed, Bridge Construction", ["US 69"]), "Bridge construction.");
   assert.equal(workWords("Bridge work at Quivira Rd", []), "Bridge work at Quivira Rd.");
 });
 

@@ -60,14 +60,14 @@ export function roadName(names: string[]): string | null {
 
 /**
  * The work being done, in sentence case, without the road's own name or a
- * bare "Road closed", which the row already says.
+ * bare "Closed" or "Road closed", which the row already says.
  */
 export function workWords(description: string | null | undefined, names: string[]): string {
   let s = (description ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
   for (const n of names.map((x) => x.trim()).filter(Boolean)) {
     if (s.toLowerCase().startsWith(`${n.toLowerCase()}:`)) s = s.slice(n.length + 1).trim();
   }
-  s = s.split(/,\s*/).filter((p) => !/^road closed\.?$/i.test(p)).join(", ");
+  s = s.split(/,\s*/).filter((p) => !/^(road )?closed\.?$/i.test(p)).join(", ");
   const shouted = !/[a-z]/.test(s);
   // KDOT's stock phrases capitalize every word; a street or a number means a real name is in there.
   const titled = !/\d/.test(s) && !NAMED.test(s) && s.split(/[\s/]+/).every((w) => !/^[a-z]/.test(w));

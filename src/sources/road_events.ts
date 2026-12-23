@@ -89,7 +89,7 @@ export function roadEventInEffect(e: RoadEvent, now: number): boolean {
   return starts !== null && starts <= now && (ends === null || ends > now);
 }
 
-function roadSource(name: string, label: string, url: string): Source<RoadEvent> {
+function roadSource(name: string, label: string, url: string, headers?: Record<string, string>): Source<RoadEvent> {
   return {
     name,
     context: true,
@@ -97,7 +97,7 @@ function roadSource(name: string, label: string, url: string): Source<RoadEvent>
     schema: z.array(RoadEventSchema) as Source<RoadEvent>["schema"],
     isEnabled: inMetro,
     async fetch() {
-      return decodeRoadEvents(label, await fetchJson(label, url), Date.now());
+      return decodeRoadEvents(label, await fetchJson(label, url, headers), Date.now());
     },
     observedAt(data) {
       const times = data.flatMap((e) => parseUpstreamTime(e.update_date) ?? parseUpstreamTime(e.start_date) ?? []);
@@ -111,5 +111,7 @@ export const modotRoadsSource = roadSource(
   "MODOT_ROADS",
   "MoDOT road events",
   "https://traveler.modot.org/timconfig/feed/desktop/mo_wzdx.json",
+  // MoDOT's server answered 403 to the plain name the other feeds take.
+  { "User-Agent": "Mozilla/5.0 (compatible; MeansMeasuresForecast/2.0; +https://forecast.meansandmeasures.com/)" },
 );
 export const kdotRoadsSource = roadSource("KDOT_ROADS", "KDOT road events", "https://ks.carsprogram.org/carsapi_v1/api/wzdx");

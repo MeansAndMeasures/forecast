@@ -25,7 +25,7 @@
   --info: #aa6a05;
   --gold: #f5b60f;
   --hair: rgba(91, 96, 103, 0.35);
-  --gutter: clamp(20px, 5vw, 64px);
+  --gutter: max(clamp(20px, 5vw, 64px), calc((100vw - 1240px) / 2));
   --display: Spectral, Georgia, serif;
   --caps: "Spectral SC", Spectral, Georgia, serif;
   --ui: Metrophobic, Verdana, sans-serif;
@@ -80,7 +80,7 @@ th .data { overflow-wrap: anywhere; }
 .map { display: block; width: 100%; height: auto; }
 .late { padding: 12px var(--gutter) 0; }
 
-.part { margin: clamp(26px, 3.4vw, 44px) var(--gutter) 0; padding-top: 14px; border-top: 1px solid var(--text); max-width: 1180px; }
+.part { margin: clamp(26px, 3.4vw, 44px) var(--gutter) 0; padding-top: 14px; border-top: 1px solid var(--text); }
 .part > * + * { margin-top: 12px; }
 .part > h2 + .note { margin-top: 2px; }
 .part > p { max-width: 68ch; }

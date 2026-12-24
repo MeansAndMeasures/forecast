@@ -12,9 +12,9 @@
     "test": "node --test --require ts-node/register test/*.test.ts"
   },
   "dependencies": {
-    "fast-xml-parser": "^5.7.0",
+    "fast-xml-parser": "^5.12.1",
     "solclientjs": "^10.17.0",
-    "zod": "^3.25.76"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

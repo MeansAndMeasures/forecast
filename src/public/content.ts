@@ -17,11 +17,12 @@ const STATIONS: Record<string, string> = {
   KLXT: "Lee's Summit",
   KIXD: "New Century",
   KOJC: "Olathe",
+  KLRY: "Harrisonville",
 };
 
-/** Falls back to the upstream name with its airport suffix and state taken off. */
+/** Falls back to the upstream name with its airport name, suffix and state taken off. */
 export function stationName(id: string, upstream?: string | null): string {
-  return STATIONS[id] ?? ((upstream ?? id).split(",")[0].replace(/\s+(Arpt|Airport|Intl|Muni|Rgnl|Fld)\b.*$/i, "").trim() || id);
+  return STATIONS[id] ?? ((upstream ?? id).split(/[,/]/)[0].replace(/\s+(Arpt|Airport|Intl|Muni|Rgnl|Fld)\b.*$/i, "").trim() || id);
 }
 
 /** AQI categories: names and ranges as the EPA publishes them (airnow.gov, "AQI Basics"). */

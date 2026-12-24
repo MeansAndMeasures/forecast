@@ -22,6 +22,9 @@ function ParkTable({ parks, search }: { parks: Park[]; search: boolean }) {
   );
 }
 
+/** No park above quiet: a ranking would say more than the forecast does. */
+export const allQuiet = (parks: Park[]) => parks.length > 0 && parks.every((p) => p.tier === "quiet");
+
 export function Parks(page: PageProps) {
   const { parks: board, live } = page;
   const list = board?.parks ?? [];
@@ -31,7 +34,7 @@ export function Parks(page: PageProps) {
   return (
     <>
       <Lead field={page.field} title="Parks">
-        {list.length > 0 && <dl class="facts">{facts.map(([k, v]) => v && <div key={k}><dt class="ui">{k}</dt><dd>{v}</dd></div>)}</dl>}
+        {allQuiet(list) ? <p class="say">Every park is quiet.</p> : list.length > 0 && <dl class="facts">{facts.map(([k, v]) => v && <div key={k}><dt class="ui">{k}</dt><dd>{v}</dd></div>)}</dl>}
       </Lead>
       {list.length > 0 && (
         <Part title="All parks" id="all">

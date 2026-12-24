@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { listWords } from "../metro";
 import type { Alert, PublicField } from "../public/contract";
+import { allQuiet } from "./parks";
 import { Lead, Links, Part, Preliminary } from "./shell";
 import { Look } from "./sky";
 import { PageProps, time } from "./state";
@@ -71,7 +72,7 @@ export function Today(page: PageProps & { field: PublicField }) {
       <Part title="Around town" id="around">
         <dl class="around">
           {field.around.filter((c) => PLACES[c.topic] && c.plain).map((c) => <div key={c.topic}><dt><a href={PLACES[c.topic]}>{c.title}</a></dt><dd>{c.plain}</dd></div>)}
-          {busiest.length > 0 && <div><dt><a href="/parks">Parks</a></dt><dd>Busiest: {listWords(busiest.map((p) => p.name))}.</dd></div>}
+          {busiest.length > 0 && <div><dt><a href="/parks">Parks</a></dt><dd>{allQuiet(parks!.parks) ? "Every park is quiet." : `Busiest: ${listWords(busiest.map((p) => p.name))}.`}</dd></div>}
         </dl>
       </Part>
       <WeatherHelp alerts={field.alerts} />

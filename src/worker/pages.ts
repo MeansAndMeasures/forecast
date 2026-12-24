@@ -17,6 +17,14 @@ import { latestSnapshot, listSourceRuns } from "./store";
 
 export const isPage = (path: string): boolean => PAGES.some((p) => p.path === path);
 
+const ORIGIN = "https://forecast.meansandmeasures.com";
+
+/** Every public page, for search engines. A page added to PAGES is listed here by itself. */
+export const sitemapXml = (): string =>
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${PAGES.map((p) => `  <url><loc>${ORIGIN}${p.path}</loc></url>`).join("\n")}\n</urlset>\n`;
+
+export const robotsTxt = (): string => `User-agent: *\nAllow: /\nSitemap: ${ORIGIN}/sitemap.xml\n`;
+
 /** The field as last collected for the configured area. Reads storage only; nothing here asks a feed. */
 export async function currentPublicField(
   db: D1Database,

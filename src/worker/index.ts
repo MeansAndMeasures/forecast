@@ -33,7 +33,7 @@ import { activeHeatAlert } from "../sources/nws_alerts";
 import { latestStatedObservation } from "../source_policy";
 import { assessSourceHealth } from "../source_health";
 import { isDue, storedReader } from "./context";
-import { currentPublicField, isPage, renderPage } from "./pages";
+import { currentPublicField, isPage, renderPage, robotsTxt, sitemapXml } from "./pages";
 import type { PageData } from "../pages/state";
 import type { PublicField } from "../public/contract";
 
@@ -475,6 +475,8 @@ export default {
     if (req.method !== "GET") return json({ error: "method_not_allowed" }, 405);
 
     if (url.pathname === "/healthz") return json({ ok: true });
+    if (url.pathname === "/sitemap.xml") return new Response(sitemapXml(), { headers: { "content-type": "application/xml; charset=utf-8" } });
+    if (url.pathname === "/robots.txt") return new Response(robotsTxt(), { headers: { "content-type": "text/plain; charset=utf-8" } });
 
     if (url.pathname === "/sources/status") {
       try {

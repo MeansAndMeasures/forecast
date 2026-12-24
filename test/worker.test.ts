@@ -517,6 +517,16 @@ test("each page arrives finished at its own address, and nothing upstream can cl
   assert.deepEqual([moved.res.status, moved.res.headers.get("location")], [301, `${BASE}/parks`]);
 });
 
+test("search engines get every page's address", async () => {
+  const env = envWith(fakeD1(), { ASSETS: assets() });
+  const robots = await open(env, "/robots.txt");
+  assert.match(robots.body, /^Sitemap: https:\/\/forecast\.meansandmeasures\.com\/sitemap\.xml$/m);
+  const { res, body } = await open(env, "/sitemap.xml");
+  assert.match(res.headers.get("content-type")!, /^application\/xml/);
+  const listed = [...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m: RegExpMatchArray) => new URL(m[1]).pathname);
+  assert.deepEqual(listed, PAGES.map((p) => p.path));
+});
+
 test("every site map link lands on a section that page draws", async () => {
   clearGridCellCache();
   mock.timers.enable({ apis: ["Date"], now: NOW });

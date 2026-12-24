@@ -145,6 +145,7 @@ The latest five-minute collection for Forecast's own area, read from storage. Be
   "title": "Road closures",
   "basis": "reported",
   "summary": "Closed or detoured: 1 road in Missouri and 1 in Kansas. 1 other work zone.",
+  "plain": "Benton Blvd and US 69.",
   "items": [{ "name": "US 69, KS", "text": "Closed, through Oct 1, 2027." }],
   "checked_at": 1797980400000,
   "sources": ["MODOT_ROADS", "KDOT_ROADS"]

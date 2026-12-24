@@ -1,20 +1,19 @@
-import type { Card, PublicField } from "../public/contract";
+import type { AirReading, Card, PublicField } from "../public/contract";
 import { AQI_BANDS } from "../public/content";
-import { Metro } from "./metro";
-import { isOn, Lead, Link, Links, Part, Preliminary, siteMap, Table } from "./shell";
+import { Lead, Link, Links, Part, Preliminary, siteMap, Table } from "./shell";
 import { PageProps, time } from "./state";
 import { Days, WeatherHelp } from "./today";
 
 type Props = PageProps & { field: PublicField };
-const card = (field: PublicField, topic: string) => field.around.find((c) => c.topic === topic);
+/** A card with something to say. One whose feed has gone quiet stays off these pages; the data page has it. */
+const card = (field: PublicField, topic: string) => field.around.find((c) => c.topic === topic && c.plain !== null);
 
-/** A card's rows. Its summary is left off where the top of the page already says it. */
-function CardPart({ c, id, title, head, field, links, summary = true }: { c?: Card; id: string; title?: string; summary?: boolean; head: [string, string]; field: PublicField; links?: Link[] }) {
+function CardPart({ c, id, title, head, links, say, rows = c?.items }: { c?: Card; id: string; title?: string; say?: boolean; head: [string, string]; rows?: Card["items"]; links?: Link[] }) {
   if (!c) return null;
   return (
-    <Part id={id} title={title ?? c.title} at={c.checked_at ? time(c.checked_at, field.generated_at) : null}>
-      {summary && <p class="say">{c.summary}</p>}
-      {c.items.length > 0 && <Table head={head} rows={c.items.map((i) => [i.name, i.text])} />}
+    <Part id={id} title={title ?? c.title}>
+      {say && <p class="say">{c.plain}</p>}
+      {rows!.length > 0 && <Table head={head} rows={rows!.map((i) => [i.name, i.text])} />}
       {links && <Links to={links} />}
     </Part>
   );
@@ -22,12 +21,11 @@ function CardPart({ c, id, title, head, field, links, summary = true }: { c?: Ca
 
 export function Weather(page: Props) {
   const { field } = page;
-  const cell = (v: number | null, unit: string) => (v === null ? "–" : `${v}${unit}`);
-  const checked = field.alerts_checked_at;
+  const creeks = card(field, "creeks");
   return (
     <>
-      <Lead field={page.field} title="Weather" aside={<Metro stations={field.stations} />}>
-        <p class="say">{card(field, "weather")?.summary}</p>
+      <Lead field={field} title="Weather" map>
+        <p class="say">{card(field, "weather")?.plain}</p>
       </Lead>
       <div id="alerts">
         {field.alerts.map((a) => (
@@ -38,48 +36,53 @@ export function Weather(page: Props) {
           </Part>
         ))}
         {field.alerts.length === 0 && (
-          <Part title="Alerts" at={checked ? time(checked, field.generated_at) : null}>
-            <p class="say">{checked ? "None" : "No reading"}</p>
+          <Part title="Alerts">
+            {field.alerts_checked_at ? <p class="say">None</p> : <Links to={[["Weather Service alerts", "https://www.weather.gov/eax/"]]} />}
           </Part>
         )}
       </div>
       <WeatherHelp alerts={field.alerts} />
       <Days field={field} />
-      <CardPart c={card(field, "weather")} id="counties" title="By county" summary={false} head={["County", "Next 24 hours"]} field={field} />
-      <Part title="Weather stations" id="stations">
-        <Table head={["Station", "Sky", "Temp", "Wind", "Humidity", "Visibility", "Barometer", "Time"]} rows={field.stations.map((s) => [
-          s.name, s.sky ?? "–", cell(s.temperature_f, "°F"), s.wind?.replace(/([^,]) /g, "$1\u00a0") ?? "–", cell(s.humidity_pct, "%"), cell(s.visibility_mi, " mi"),
-          s.barometer_in === null ? "–" : `${s.barometer_in.toFixed(2)} in`, time(s.observed_at, field.generated_at),
-        ])} />
-      </Part>
-      <CardPart c={card(field, "creeks")} id="creeks" head={["Gauge", "Level"]} field={field} />
+      {field.stations.length > 0 && (
+        <Part title="Right now" id="stations">
+          <Table head={["Place", "Temp", "Sky", "Wind"]} rows={field.stations.map((s) => [
+            s.name, s.temperature_f === null ? "–" : `${s.temperature_f}°F`, s.sky ?? "–", s.wind?.replace(/([^,]) /g, "$1\u00a0") ?? "–",
+          ])} />
+        </Part>
+      )}
+      <CardPart c={card(field, "weather")} id="counties" title="By county" head={["County", "Next 24 hours"]} />
+      <CardPart c={creeks} id="creeks" say rows={creeks?.items.filter((i) => i.flag)} head={["Creek", "Level"]} />
     </>
   );
 }
 
+/** The highest reading of each pollutant. Every monitor is on the data page. */
+const worst = (air: AirReading[]) => air.filter((a, n) => air.findIndex((b) => b.pollutant === a.pollutant) === n);
+
 export function Air(page: Props) {
   const { field } = page;
   const top = field.air[0];
-  const er = card(field, "er_visits");
   return (
     <>
-      <Lead field={page.field} title={top ? `Air quality ${top.aqi}, ${top.category}` : "No air quality reading"}>
-        {top && <p class="say">{top.pollutant}, {top.site}, {time(top.observed_at, field.generated_at)}<Preliminary /></p>}
+      <Lead field={field} title={top ? `Air quality ${top.aqi}, ${top.category}` : "Air and health"}>
+        {top && <p class="say">{top.pollutant} at {top.site}, {time(top.observed_at, field.generated_at)}<Preliminary /></p>}
       </Lead>
-      <Part title="Air quality" id="quality">
-        {field.air.length > 0 && <Table head={["Pollutant", "AQI", "Category", "Monitor"]} rows={field.air.map((a) => [a.pollutant, <>{a.aqi}<Preliminary /></>, a.category, a.site])} />}
-        <ol class="scale ui">
-          {AQI_BANDS.map((b) => (
-            <li key={b.name} aria-current={top?.category === b.name ? "true" : undefined}><strong>{b.max === null ? `${b.min}+` : `${b.min}–${b.max}`}</strong> {b.name}</li>
-          ))}
-        </ol>
-      </Part>
-      {isOn(field, "FIRMS") && (
-        <Part title="Fires" at="Kansas City metro" id="fires">
-          <p class="say">{field.fires === null ? "No reading" : field.fires === 0 ? "None" : field.fires}</p>
+      {top && (
+        <Part title="Air quality" id="quality">
+          <Table head={["Pollutant", "AQI", "Category"]} rows={worst(field.air).map((a) => [a.pollutant, <>{a.aqi}<Preliminary /></>, a.category])} />
+          <ol class="scale ui">
+            {AQI_BANDS.map((b) => (
+              <li key={b.name} aria-current={top.category === b.name ? "true" : undefined}><strong>{b.max === null ? `${b.min}+` : `${b.min}–${b.max}`}</strong> {b.name}</li>
+            ))}
+          </ol>
         </Part>
       )}
-      <CardPart c={er} id="er" title="Flu, COVID and RSV" head={["Counties", "Share of ER visits"]} field={field} />
+      {siteMap(field).find((p) => p.path === "/air")!.parts.some(([, id]) => id === "fires") && (
+        <Part title="Fires" id="fires">
+          <p class="say">{field.fires ? `${field.fires} seen by satellite` : "None"}</p>
+        </Part>
+      )}
+      <CardPart c={card(field, "er_visits")} id="er" title="Flu, COVID and RSV" say head={["Counties", "Share of ER visits"]} />
     </>
   );
 }
@@ -90,13 +93,12 @@ export function Roads(page: Props) {
   const buses = card(field, "buses");
   return (
     <>
-      <Lead field={page.field} title={siteMap(field).find((p) => p.path === page.path)!.name}>
-        <p class="say">{roads?.summary}</p>
-        {buses && <p class="say">{buses.summary}</p>}
+      <Lead field={field} title={siteMap(field).find((p) => p.path === page.path)!.name}>
+        {roads && <p class="say">{roads.items.length ? `Closed: ${roads.plain}` : roads.plain}</p>}
       </Lead>
-      <CardPart c={roads} id="roads" summary={false} head={["Road", "Status"]} field={field}
+      <CardPart c={roads} id="roads" head={["Road", "Status"]}
         links={[["Missouri road map", "https://traveler.modot.org/map/"], ["Kansas road map", "https://www.kandrive.gov/"]]} />
-      <CardPart c={buses} id="buses" title="Buses" summary={false} head={["Service alert", "Dates"]} field={field}
+      <CardPart c={buses} id="buses" title="Buses" say head={["Service alert", "Dates"]}
         links={[["Live bus map", "https://lets.ridekc.org/"], ["Plan a trip", "https://ridekc.org/getting-around/plan-your-trip/"]]} />
     </>
   );

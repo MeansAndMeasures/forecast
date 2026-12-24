@@ -148,3 +148,19 @@ test("with no feeds at all every card says so", () => {
     assert.deepEqual(c.items, [], c.topic);
   }
 });
+
+test("the plain line says the news, names places and never counts feeds", () => {
+  const all = buildAround(feeds, NOW);
+  const plain = Object.fromEntries(all.map((c) => [c.topic, c.plain]));
+  assert.equal(plain.roads, "Benton Blvd and US 69.");
+  assert.equal(plain.er_visits, "Flu is steady, COVID is rising, RSV is falling, week ending December 12.");
+  assert.match(plain.creeks!, /^Flooding forecast on Missouri River at [^,]+\.$/);
+  for (const c of all) assert.doesNotMatch(c.plain!, /gauge|reading|feed/i, c.topic);
+  for (const c of buildAround({}, NOW)) assert.equal(c.plain, null, c.topic);
+  assert.equal(card("roads", { KDOT_ROADS: gone, MODOT_ROADS: { data: [], checked_at: NOW } }).plain, "No closures in Missouri.");
+  const rows = structuredClone(feeds.NWPS.data) as any[];
+  rows[0].status.observed.floodCategory = "moderate";
+  const wet = card("creeks", { NWPS: { data: rows, checked_at: NOW } });
+  assert.match(wet.plain!, /^Flooding on /);
+  assert.ok(wet.items[0].flag);
+});

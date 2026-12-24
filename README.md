@@ -4,15 +4,15 @@ What's happening around Kansas City right now: **https://forecast.meansandmeasur
 
 ## See what's going on
 
-Open the site. **Today** has the temperature, any weather alert, the next few days and what's happening around town. The menu goes to the rest:
+Open the site. **Today** has the temperature, any weather alert, the next few days and what's happening around town. The menu goes to the rest, and Data and Sources are at the bottom of every page:
 
 | Page | What's there |
 |---|---|
-| [Weather](https://forecast.meansandmeasures.com/weather) | Alerts, the next few days, every county, each weather station, creeks and rivers |
+| [Weather](https://forecast.meansandmeasures.com/weather) | Alerts, the next few days, every county, conditions around the metro, creeks and rivers |
 | [Air and health](https://forecast.meansandmeasures.com/air) | Air quality, fires, and flu, COVID and RSV in the ER |
 | [Roads](https://forecast.meansandmeasures.com/roads) | Closed and detoured roads in both states |
 | [Parks](https://forecast.meansandmeasures.com/parks) | How busy and how shady each park is |
-| [Data](https://forecast.meansandmeasures.com/data) | Every feed, its latest reading and the raw records |
+| [Data](https://forecast.meansandmeasures.com/data) | Every feed, station, air monitor and creek gauge, with the raw records |
 | [Sources](https://forecast.meansandmeasures.com/sources) | Who the readings come from |
 
 It covers 11 counties: Jackson, Clay, Platte, Cass, Ray, Clinton and Lafayette in Missouri, and Johnson, Wyandotte, Leavenworth and Miami in Kansas.

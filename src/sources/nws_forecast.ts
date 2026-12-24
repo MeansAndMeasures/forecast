@@ -18,6 +18,7 @@ export const FORECAST_LAYERS = [
   "quantitativePrecipitation",
   "snowfallAmount",
   "iceAccumulation",
+  "skyCover",
 ] as const;
 export type ForecastLayerName = (typeof FORECAST_LAYERS)[number];
 

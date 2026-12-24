@@ -82,6 +82,8 @@ export const PeriodSchema = z.object({
   temperature_f: z.number(),
   /** "80% chance of snow", "snow 1.5 in", "gusts to 45 mph" */
   lines: z.array(z.string()),
+  /** The picture beside it; null when the forecast has no cloud cover. */
+  look: z.enum(["clear", "partly", "cloudy", "rain", "snow"]).nullable(),
   /** The official alert whose window touches this period. */
   alert: z.string().nullable(),
 });
@@ -91,7 +93,9 @@ export const CardSchema = z.object({
   title: z.string(),
   basis: z.enum(["reported", "forecast"]),
   summary: z.string(),
-  items: z.array(z.object({ name: z.string(), text: z.string() })),
+  /** What the pages say; null when no feed stands behind the card, and then the pages leave it out. */
+  plain: z.string().nullable(),
+  items: z.array(z.object({ name: z.string(), text: z.string(), flag: z.boolean().optional() })),
   checked_at: when,
   sources: z.array(z.string()),
 });

@@ -509,7 +509,7 @@ test("each page arrives finished at its own address, and nothing upstream can cl
   }
   assert.equal(titles.size, PAGES.length);
   const today = (await open(env, "/")).body;
-  assert.match(today, /<h1>54°F, overcast<\/h1>/);
+  assert.match(today, /<h1><span class="big">54°F<\/span> Overcast<\/h1>/);
   assert.match(today, /<a href="\/weather#alerts">Winter Weather Advisory, 3 AM to 3 PM Wednesday<\/a>/);
   // JSON clients still get JSON at "/", and the old park address leads to the new one.
   assert.ok((await get(env, "/")).body.endpoints);
@@ -547,9 +547,11 @@ test("every site map link lands on a section that page draws", async () => {
     }
     assert.equal(body.match(/<h1>/g).length, 1, path);
     assert.doesNotMatch(body, /Near me|geolocation|your location/i, path);
+    // Feed talk stays on the technical side.
+    if (path !== "/data" && path !== "/sources") assert.doesNotMatch(body.replace(/<script id="first"[\s\S]*/, "").replace(/<footer[\s\S]*/, ""), /No reading|\bgauges?\b|\bfeeds?\b|\bsignals?\b|href="\/(data|sources)"/i, path);
     const marks = (body.replace(/<script id="first"[\s\S]*/, "").match(/Preliminary/g) ?? []).length;
     assert.equal(/OpenStreetMap|EPA AirNow/.test(body.replace(/<script id="first"[\s\S]*/, "")), path === "/sources", `${path}: credits stay on the sources page`);
-    assert.equal(marks > 0, path === "/" || path === "/air", `${path}: the mark goes with an air reading only`);
+    assert.equal(marks > 0, ["/", "/air", "/data"].includes(path), `${path}: the mark goes with an air reading only`);
   }
 });
 
@@ -563,7 +565,7 @@ test("a page still opens when its readings can't be loaded, and the older page s
   // Before the first scheduled run: a plain page, and a 503 for the data.
   const waiting = envWith(fakeD1(), { ASSETS: assets() });
   for (const { path } of PAGES) assert.equal((await open(waiting, path)).res.status, 200, path);
-  assert.match((await open(waiting, "/")).body, /<h1>No reading<\/h1>[\s\S]*Readings update every 5 minutes\./);
+  assert.match((await open(waiting, "/")).body, /<h1>Today<\/h1>[\s\S]*National Weather Service/);
   const early = await get(waiting, "/public/current");
   assert.deepEqual([early.res.status, early.body], [503, { error: "waiting_for_scheduled_field" }]);
   const unbuilt = await open(envWith(fakeD1(), { ASSETS: assets("", 404) }), "/");

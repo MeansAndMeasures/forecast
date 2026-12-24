@@ -24,8 +24,12 @@ export type AroundCard = {
   title: string;
   /** Whether the card reports what is so, or what is predicted. */
   basis: "reported" | "forecast";
+  /** The counts, for the API and the data page. */
   summary: string;
-  items: { name: string; text: string }[];
+  /** The same news the way a person would say it; null when no feed stands behind it. */
+  plain: string | null;
+  /** `flag` marks the rows worth a look: a creek near or over its banks. */
+  items: { name: string; text: string; flag?: boolean }[];
   /** When the feed was last read, epoch ms. */
   checked_at: number | null;
   sources: string[];
@@ -41,6 +45,8 @@ const dayAndYear = (t: number, now: number) => (yearOf(t) === yearOf(now) ? day(
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** "No reading since Tue 2:00 PM" for a feed that has gone quiet. */
 const noReading = (feed: FeedReading, what = "") => `No ${what}reading ${feed.checked_at ? `since ${clock(feed.checked_at)}` : "yet"}.`;
+/** Up to three by name, then how many more. */
+const listSome = (all: string[]) => (all.length <= 4 ? listWords(all) : `${all.slice(0, 3).join(", ")} and ${all.length - 3} more`);
 const sentence = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 function clip(value: string | null | undefined, max = 180): string {
@@ -91,6 +97,8 @@ export type DayAhead = {
   snow: number;
   ice: number;
   liquid: number;
+  /** Average share of the sky under cloud, percent. */
+  cover?: number;
 };
 
 /** What one county's forecast holds between two times; the next 24 hours unless told otherwise. */
@@ -104,6 +112,7 @@ export function dayAhead(f: NwsForecast, from: number, to: number = from + 24 * 
   const temps = read("temperature").map((x) => x.value);
   if (temps.length === 0) return null;
   const feels = read("apparentTemperature").map((x) => x.value);
+  const cover = average(f.layers.skyCover, from, to);
   return {
     low: Math.round(Math.min(...temps)),
     high: Math.round(Math.max(...temps)),
@@ -114,7 +123,19 @@ export function dayAhead(f: NwsForecast, from: number, to: number = from + 24 * 
     snow: total("snowfallAmount"),
     ice: total("iceAccumulation"),
     liquid: total("quantitativePrecipitation"),
+    ...(cover === null ? {} : { cover }),
   };
+}
+
+/** A layer's average over a window, each value weighted by how long it holds. */
+function average(layer: ForecastLayer | undefined, from: number, to: number): number | null {
+  let sum = 0, held = 0;
+  for (const v of layer?.values ?? []) {
+    const t = parseValidTime(v.validTime);
+    const overlap = t && v.value !== null ? Math.min(t.end, to) - Math.max(t.start, from) : 0;
+    if (overlap > 0) { sum += v.value! * overlap; held += overlap; }
+  }
+  return held ? Math.round(sum / held) : null;
 }
 
 function dayAheadWords(d: DayAhead): string {
@@ -156,6 +177,7 @@ function weatherCard(feed: FeedReading, now: number): AroundCard {
     title: "Weather ahead",
     basis: "forecast",
     summary,
+    plain: days.length ? summary : null,
     items: rows.map(({ f, d }) => ({ name: `${f.county} County, ${f.state}`, text: dayAheadWords(d) })),
     checked_at: feed.checked_at,
     sources: ["NWS_FORECAST"],
@@ -197,6 +219,7 @@ function creeksCard(feed: FeedReading, now: number): AroundCard {
       const rising = ahead && ahead.at > now && (ahead.flood ?? 0) > (r.flood ?? 0);
       return {
         name: gaugeName(g.name),
+        ...((r.flood ?? 0) > 0 || rising ? { flag: true } : {}),
         text: [
           `${r.level} ${r.unit}`,
           ...(r.flood === null ? [] : [FLOOD_WORDS[r.flood]]),
@@ -205,7 +228,19 @@ function creeksCard(feed: FeedReading, now: number): AroundCard {
         ].join(", "),
       };
     });
-  return { topic: "creeks", title: "Creeks and rivers", basis: "reported", summary: parts.join(" "), items, checked_at: feed.checked_at, sources: ["NWPS"] };
+  const names = (of: typeof rated) => listSome(of.map(({ g }) => gaugeName(g.name)));
+  const coming = live.filter(({ g, r }) => {
+    const ahead = gaugeReading(g.status.forecast);
+    return ahead !== null && ahead.at > now && (r.flood ?? 0) < FLOOD_LEVELS.indexOf("minor") && (ahead.flood ?? 0) >= FLOOD_LEVELS.indexOf("minor");
+  });
+  const calm = ["Missouri", "Kansas", "Blue"].filter((r) => rated.some(({ g }) => gaugeName(g.name).startsWith(`${r} River`)));
+  const plain = [
+    ...(flooding.length ? [`Flooding on ${names(flooding)}.`] : []),
+    ...(near.length ? [`Near flood stage: ${names(near)}.`] : []),
+    ...(coming.length ? [`Flooding forecast on ${names(coming)}.`] : []),
+    ...(rated.length && !flooding.length && !near.length && !coming.length ? [calm.length ? `The ${listWords(calm)} ${calm.length === 1 ? "River is" : "rivers are"} below flood stage.` : "Below flood stage."] : []),
+  ].join(" ") || null;
+  return { topic: "creeks", title: "Creeks and rivers", basis: "reported", summary: parts.join(" "), plain, items, checked_at: feed.checked_at, sources: ["NWPS"] };
 }
 
 // ── Buses ──────────────────────────────────────────────────────────────────
@@ -237,6 +272,7 @@ function busesCard(alerts: FeedReading, vehicles: FeedReading, now: number): Aro
     title: "Buses",
     basis: "reported",
     summary: parts.join(" "),
+    plain: alerts.data === null ? null : active.length ? `${listSome(active.map(({ a }) => clip(a.headerText, 80) || "Service alert"))}.` : "Routes are running without alerts.",
     items: [
       ...active.map(({ a, to }) => ({
         name: clip(a.headerText, 120) || "RideKC service alert",
@@ -298,11 +334,13 @@ function roadsCard(mo: FeedReading, ks: FeedReading, now: number): AroundCard {
     if (other) parts.push(`${count(other, "other work zone")}.`);
   }
   for (const s of states) if (s.feed.data === null) parts.push(noReading(s.feed, `${s.name} `));
+  const closed = states.flatMap((s) => s.closures).map((c) => c.name.replace(/, (MO|KS)$/, "").replace(/^Ramp/, "ramp"));
   return {
     topic: "roads",
     title: "Road closures",
     basis: "reported",
     summary: parts.join(" "),
+    plain: known.length === 0 ? null : closed.length ? `${sentence(listSome(closed))}.` : `No closures${known.length === 1 ? ` in ${known[0].name}` : ""}.`,
     items: states.flatMap((s) => s.closures),
     checked_at: [mo.checked_at, ks.checked_at].reduce<number | null>((a, b) => (a === null ? b : b === null ? a : Math.min(a, b)), null),
     sources: ["MODOT_ROADS", "KDOT_ROADS"],
@@ -322,6 +360,18 @@ function percent(row: CdcEdVisits, key: (typeof ILLNESSES)[number]["percent"]): 
   const raw = row[key];
   const n = raw === null || raw === undefined || raw === "" ? Number.NaN : Number(raw);
   return Number.isFinite(n) ? Math.round(n * 10) / 10 : null;
+}
+
+/** "Flu and COVID are rising, RSV is steady". An illness moving both ways across the metro is "mixed". */
+function trends(rows: CdcEdVisits[]): string {
+  const by = new Map<string, string[]>();
+  for (const i of ILLNESSES) {
+    const words = [...new Set(rows.flatMap((r) => TREND_WORDS[r[i.trend] ?? ""] ?? []))];
+    if (!words.length) continue;
+    const word = words.length === 1 ? words[0] : words.includes("rising") && !words.includes("falling") ? "rising in some counties" : words.includes("falling") && !words.includes("rising") ? "falling in some counties" : "mixed";
+    by.set(word, [...(by.get(word) ?? []), i.name]);
+  }
+  return sentence([...by].map(([word, who]) => `${listWords(who)} ${who.length === 1 ? "is" : "are"} ${word}`).join(", ")) || "Share of ER visits";
 }
 
 function erCard(feed: FeedReading, now: number): AroundCard {
@@ -353,6 +403,7 @@ function erCard(feed: FeedReading, now: number): AroundCard {
       : Number.isFinite(lastWeek)
         ? `No reading since the week ending ${week(lastWeek)}.`
         : noReading(feed),
+    plain: rows.length ? `${trends(rows)}, week ending ${week(newest)}.` : null,
     items: [...areas.values()].map((group) => {
       const r = group[0];
       const state = r.geography === "Kansas" ? "KS" : r.geography === "Missouri" ? "MO" : r.geography;

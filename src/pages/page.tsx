@@ -4,7 +4,7 @@
  */
 import { Data } from "./data";
 import { Parks } from "./parks";
-import { Lead, Links, Shell } from "./shell";
+import { Lead, Links, PAGES, Shell } from "./shell";
 import { Sources } from "./sources";
 import type { PageProps } from "./state";
 import { Today } from "./today";
@@ -19,9 +19,8 @@ function Body(page: PageProps) {
   const View = VIEWS[page.path] ?? Today;
   if (page.field) return <View {...page} field={page.field} />;
   return (
-    <Lead field={page.field} title="No reading">
-      <p class="say">Readings update every 5 minutes.</p>
-      <Links to={[["Weather", "https://www.weather.gov/eax/"], ["Air quality", "https://www.airnow.gov/"]]} />
+    <Lead field={page.field} title={PAGES.find((p) => p.path === page.path)?.name ?? "Forecast"}>
+      <Links to={[["National Weather Service", "https://www.weather.gov/eax/"], ["AirNow", "https://www.airnow.gov/"], ["Missouri roads", "https://traveler.modot.org/map/"], ["Kansas roads", "https://www.kandrive.gov/"]]} />
     </Lead>
   );
 }

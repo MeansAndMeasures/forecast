@@ -38,7 +38,7 @@ src/
   credits.ts           credit for every feed and dataset, worded as its terms ask: the one list
   sources_page.ts      older /sources HTML, served only when web/ isn't built
   public/              what the pages read: contract, wording, times, assemble() (GET /public/current)
-  pages/               the site, as Preact components drawn from data alone; PAGES in shell.tsx is the site map
+  pages/               the site, as Preact components drawn from data alone; PAGES in shell.tsx is the site map. Feed status, station details and gauges go on /data only; the other pages use each card's `plain` line
   notam-schema.ts      Canonical NOTAM Zod schema (NMS source, Worker ingest, relay)
   temporal.ts          time contract: observed/retrieved/effective/expiry stamps, ages, availability
   source_policy.ts     per-source and per-metric freshness policy; upstream timestamps per record

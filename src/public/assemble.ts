@@ -13,7 +13,7 @@ import { NwsAlertSchema } from "../sources/nws_alerts";
 import { NwsForecast, parseValidTime } from "../sources/nws_forecast";
 import { stampsFor, sourcePolicy } from "../source_policy";
 import { assessRecord, assessSourceHealth, occurrenceCount, SourceHealth, SourceRunRecord } from "../source_health";
-import { AirReading, Alert, Coverage, Evidence, PublicField, StationReading } from "./contract";
+import { AirReading, Alert, Coverage, Evidence, Period, PublicField, StationReading } from "./contract";
 import { aqiCategory, compass, POLLUTANTS, skyWords, sourceWords, stationName } from "./content";
 import { forecastPeriods, windowWords } from "./time";
 
@@ -251,7 +251,7 @@ function readForecast(feed: FeedReading | undefined, place: { lat: number; lon: 
     const d = p.end <= known ? dayAhead(f, Math.max(p.start, now), p.end) : null;
     if (!d) return [];
     const alert = alerts.find((a) => (a.effective_from ?? now) < p.end && (a.effective_until ?? Infinity) > Math.max(p.start, now));
-    return [{ ...p, temperature_f: p.night ? d.low : d.high, lines: periodLines(d), alert: alert?.event ?? null }];
+    return [{ ...p, temperature_f: p.night ? d.low : d.high, lines: periodLines(d, p.night), look: periodLook(d), alert: alert?.event ?? null }];
   });
   if (periods.length === 0) return null;
   const issued = Date.parse(f.updateTime) || null;
@@ -266,14 +266,28 @@ function readForecast(feed: FeedReading | undefined, place: { lat: number; lon: 
   return { county: countyLabel(county), issued_at: issued, periods, evidence: ref };
 }
 
-function periodLines(d: DayAhead): string[] {
+function periodLook(d: DayAhead): Period["look"] {
+  if (d.snow >= 0.1) return "snow";
+  if ((d.chance ?? 0) >= 40) return d.high <= 32 ? "snow" : "rain";
+  if (d.cover === undefined) return null;
+  return d.cover <= 25 ? "clear" : d.cover <= 69 ? "partly" : "cloudy";
+}
+
+/** The Weather Service's own names for cloud cover, day and night. */
+function coverWords(cover: number, night: boolean): string {
+  const at = [5, 25, 50, 69, 87].findIndex((max) => cover <= max);
+  return (night ? ["clear", "mostly clear", "partly cloudy", "partly cloudy", "mostly cloudy"] : ["sunny", "mostly sunny", "partly sunny", "partly sunny", "mostly cloudy"])[at] ?? "cloudy";
+}
+
+function periodLines(d: DayAhead, night: boolean): string[] {
   const snow = d.snow >= 0.1;
   const falls = snow && d.high <= 32 ? "snow" : snow || d.low <= 34 ? "rain or snow" : "rain";
   return [
-    ...(d.chance !== undefined && d.chance >= 10 ? [`${d.chance}% chance of ${falls}`] : d.chance !== undefined ? ["dry"] : []),
+    ...(d.cover !== undefined && (d.chance ?? 0) < 40 ? [coverWords(d.cover, night)] : []),
+    ...(d.chance !== undefined && d.chance >= 10 ? [`${d.chance}% chance of ${falls}`] : d.chance !== undefined && d.cover === undefined ? ["dry"] : []),
     ...(snow ? [`snow ${d.snow.toFixed(1)} in`] : []),
     ...(d.ice >= 0.01 ? [`ice ${d.ice.toFixed(2)} in`] : []),
-    ...(!snow && d.liquid >= 0.01 ? [`rain ${d.liquid.toFixed(2)} in`] : []),
+    ...(!snow && d.liquid >= 0.05 ? [`rain ${d.liquid.toFixed(2)} in`] : []),
     ...(d.gust !== undefined && d.gust >= 20 ? [`gusts to ${d.gust} mph`] : []),
   ];
 }

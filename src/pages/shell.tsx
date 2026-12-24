@@ -1,9 +1,12 @@
 import type { ComponentChildren } from "preact";
 import type { PublicField } from "../public/contract";
+import { Metro } from "./metro";
+import { skyNow } from "./sky";
 
 type On = (field: PublicField) => boolean;
-type PageDef = { path: string; name: string; title: string; parts: Array<[name: string, id: string, on?: On]> };
-const card = (topic: string): On => (f) => f.around.some((c) => c.topic === topic);
+/** `back` pages are the technical side: they live in the footer, not the menu. */
+type PageDef = { path: string; name: string; title: string; back?: true; parts: Array<[name: string, id: string, on?: On]> };
+const card = (topic: string): On => (f) => f.around.some((c) => c.topic === topic && c.plain !== null);
 /** A feed that is switched off has no section, no menu entry and no row. */
 export const isOn = (f: PublicField | null, source: string) => f?.coverage.some((c) => c.source === source && c.state !== "off") ?? false;
 const feed = (source: string): On => (f) => isOn(f, source);
@@ -11,12 +14,12 @@ const feed = (source: string): On => (f) => isOn(f, source);
 /** Every page and what can be on it. */
 export const PAGES: PageDef[] = [
   { path: "/", name: "Today", title: "Kansas City today", parts: [["Next few days", "days", (f) => f.forecast !== null], ["Around town", "around"]] },
-  { path: "/weather", name: "Weather", title: "Kansas City weather", parts: [["Alerts", "alerts", feed("NWS_ALERTS")], ["Next few days", "days", (f) => f.forecast !== null], ["By county", "counties", card("weather")], ["Weather stations", "stations", feed("METAR")], ["Creeks and rivers", "creeks", card("creeks")]] },
-  { path: "/air", name: "Air and health", title: "Kansas City air and health", parts: [["Air quality", "quality", feed("AIRNOW")], ["Fires", "fires", feed("FIRMS")], ["Flu, COVID and RSV", "er", card("er_visits")]] },
+  { path: "/weather", name: "Weather", title: "Kansas City weather", parts: [["Alerts", "alerts", feed("NWS_ALERTS")], ["Next few days", "days", (f) => f.forecast !== null], ["By county", "counties", card("weather")], ["Right now", "stations", (f) => f.stations.length > 0], ["Creeks and rivers", "creeks", card("creeks")]] },
+  { path: "/air", name: "Air and health", title: "Kansas City air and health", parts: [["Air quality", "quality", (f) => f.air.length > 0], ["Fires", "fires", (f) => isOn(f, "FIRMS") && f.fires !== null], ["Flu, COVID and RSV", "er", card("er_visits")]] },
   { path: "/roads", name: "Roads", title: "Kansas City roads", parts: [["Road closures", "roads", card("roads")], ["Buses", "buses", card("buses")]] },
   { path: "/parks", name: "Parks", title: "Kansas City parks", parts: [["All parks", "all"], ["Shade by neighborhood", "shade"]] },
-  { path: "/data", name: "Data", title: "Forecast data", parts: [["Feeds", "feeds"], ["Signals", "signals"], ["API", "api"]] },
-  { path: "/sources", name: "Sources", title: "Forecast sources", parts: [] },
+  { path: "/data", name: "Data", title: "Forecast data", back: true, parts: [["Feeds", "feeds"], ["Weather stations", "station-readings", (f) => f.stations.length > 0], ["Air monitors", "monitors", (f) => f.air.length > 0], ["Creek gauges", "gauges", card("creeks")], ["Signals", "signals"], ["API", "api"]] },
+  { path: "/sources", name: "Sources", title: "Forecast sources", back: true, parts: [] },
 ];
 
 /** The site map as it stands: the menu, footer and page names, drawn from what is on now. */
@@ -41,24 +44,25 @@ export const Preliminary = () => <em class="prelim">Preliminary</em>;
 export function Part(p: { title: ComponentChildren; at?: string | null; id?: string; alert?: boolean; children: ComponentChildren }) {
   return (
     <section class={p.alert ? "part alert" : "part"} id={p.id}>
-      <h2>{p.title}</h2>
-      {p.at && <p class="note">{p.at}</p>}
-      {p.children}
+      <div class="name">
+        <h2>{p.title}</h2>
+        {p.at && <p class="ui quiet">{p.at}</p>}
+      </div>
+      <div class="body">{p.children}</div>
     </section>
   );
 }
 
-/** The top of a page: the place, the main reading and, when there is one, the map. */
-export function Lead({ field, title, children, aside }: { field: PublicField | null; title: ComponentChildren; children: ComponentChildren; aside?: ComponentChildren }) {
+/** The top of a page: its reading, over the metro seen from above in the color of the sky. `map` puts the stations on it. */
+export function Lead({ field, title, children, map }: { field: PublicField | null; title: ComponentChildren; children?: ComponentChildren; map?: boolean }) {
+  const stations = map && field && field.stations.length > 1 ? field.stations : undefined;
   return (
-    <div class="lead">
-      <div>
-        <p class="place ui">{field?.place.label ?? "Kansas City"}</p>
+    <div class={`lead ${skyNow(field)}${stations ? " mapped" : ""}`}>
+      <Metro stations={stations} />
+      <div class="words">
         <h1>{title}</h1>
-        <div class="bar" aria-hidden="true" />
         {children}
       </div>
-      {aside && <div class="aside">{aside}</div>}
     </div>
   );
 }
@@ -81,12 +85,12 @@ export function Shell({ path, field, children }: { path: string; field: PublicFi
       <a class="skip" href="#main">Skip to main content</a>
       <header class="head">
         <div class="brand">
-          <a href={`${MM}/`}><img src="/means-measures-symbol.png" width="52" height="52" alt="Means+Measures" /></a>
+          <a href={`${MM}/`}><img src="/means-measures-symbol.png" width="40" height="40" alt="Means+Measures" /></a>
           <i aria-hidden="true" />
           <a href="/">Forecast</a>
         </div>
         <nav class="pages ui" aria-label="Main">
-          {pages.map((p) => <a key={p.path} href={p.path} aria-current={p.path === path ? "page" : undefined}>{p.name}</a>)}
+          {pages.filter((p) => !p.back).map((p) => <a key={p.path} href={p.path} aria-current={p.path === path ? "page" : undefined}>{p.name}</a>)}
         </nav>
       </header>
       <main id="main">{children}</main>
@@ -94,7 +98,7 @@ export function Shell({ path, field, children }: { path: string; field: PublicFi
         <nav class="sitemap" aria-label="Site map">
           {pages.map((p) => (
             <div key={p.path}>
-              <a href={p.path}><strong>{p.name}</strong></a>
+              <a class="top" href={p.path} aria-current={p.path === path && p.back ? "page" : undefined}>{p.name}</a>
               {p.parts.length > 0 && <ul>{p.parts.map(([name, id]) => <li key={id}><a href={`${p.path}#${id}`}>{name}</a></li>)}</ul>}
             </div>
           ))}
@@ -102,7 +106,6 @@ export function Shell({ path, field, children }: { path: string; field: PublicFi
         <Links to={[
           ["Need help now", `${MM}/kc/crisis`],
           ["Kansas City services", `${MM}/kc/`],
-          ["Status", `${MM}/status/`],
           ["Privacy", `${MM}/privacy/`],
           ["Terms", `${MM}/terms/`],
         ]} />

@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { Lead, Links, Part, Table } from "./shell";
-import { PageProps, Park, Tier, time } from "./state";
+import { PageProps, Park, Tier } from "./state";
 
 const CROWD: Record<Tier, string> = { packed: "Packed", busy: "Busy", moderate: "Moderate", quiet: "Quiet" };
 const pct = (n: number | null | undefined) => (typeof n === "number" ? `${Math.round(n)}%` : "–");
@@ -31,12 +31,10 @@ export function Parks(page: PageProps) {
   return (
     <>
       <Lead field={page.field} title="Parks">
-        {list.length > 0
-          ? <dl class="facts tall">{facts.map(([k, v]) => v && <div key={k}><dt class="ui">{k}</dt><dd>{v}</dd></div>)}</dl>
-          : <p class="say">No reading</p>}
+        {list.length > 0 && <dl class="facts">{facts.map(([k, v]) => v && <div key={k}><dt class="ui">{k}</dt><dd>{v}</dd></div>)}</dl>}
       </Lead>
       {list.length > 0 && (
-        <Part title="All parks" at={time(board!.generated_at, page.field?.generated_at ?? board!.generated_at)} id="all">
+        <Part title="All parks" id="all">
           <ParkTable parks={[...list].sort((a, b) => a.name.localeCompare(b.name))} search={Boolean(live)} />
         </Part>
       )}

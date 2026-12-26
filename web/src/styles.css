@@ -156,7 +156,8 @@ tbody th, td { border-top: 1px solid var(--hair); padding: 8px 20px 8px 0; verti
 /* A browser that can't draw the map gets the list across the page. */
 .flat { display: block; height: auto; min-height: 0; }
 .flat .canvas { display: none; }
-.flat .bar, .flat .spots { padding-inline: calc(var(--gutter) - 20px); }
+.flat .bar { padding-inline: var(--gutter); }
+.flat .spots { padding-inline: calc(var(--gutter) - 20px); }
 .flat .spots ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
 .canvas .maplibregl-popup-content { padding: 10px 14px; border-radius: 0; box-shadow: 0 1px 6px rgba(22, 36, 61, 0.35); font: 500 0.9375rem / 1.4 var(--display); color: var(--text); }
 .canvas .maplibregl-popup-content strong { font-size: 1.0625rem; }

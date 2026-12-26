@@ -28,7 +28,7 @@ const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** The layers with something on them, in menu order. */
 export function mapLayers(field: PublicField, board: Board | null): Layer[] {
   const items = (topic: string) => field.around.find((c) => c.topic === topic && c.plain !== null)?.items ?? [];
-  const sites = [...new Map([...field.air].reverse().map((a) => [a.site, a])).values()].reverse();
+  const sites = [...new Map([...field.air].reverse().map((a) => [a.site, a])).values()].sort((a, b) => b.aqi - a.aqi);
   const layers: Layer[] = [
     {
       id: "weather", name: "Weather", tab: "Weather", alerts: field.alerts,

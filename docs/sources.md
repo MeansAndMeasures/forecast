@@ -210,7 +210,7 @@ RideKC detours and service alerts, and live bus positions, on both sides of the 
 - **Filtering**: vehicles with no route, position or time are dropped; license plates are not kept
 - **Authentication**: `SWIFTLY_API_KEY`, sent as the `Authorization` header
 - **Enabled when**: `SWIFTLY_API_KEY` is set. The bus card appears with it.
-- **Records**: `restricted`. Swiftly's [license](https://www.goswift.ly/api-license) bars passing its data on, so `/snapshots/RIDEKC_ALERTS` and `/snapshots/RIDEKC_VEHICLES` answer 404; the pages and `around` use what they say.
+- **Records**: `restricted`. Swiftly's [license](https://www.goswift.ly/api-license) bars passing its data on, so `/snapshots/RIDEKC_ALERTS` and `/snapshots/RIDEKC_VEHICLES` answer 404; the pages show the alerts, and the `buses` card in `/field/current` gives counts only.
 - **Cadence**: 10 minutes
 
 ### MODOT_ROADS and KDOT_ROADS — `src/sources/road_events.ts` (context)

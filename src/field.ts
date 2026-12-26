@@ -1,7 +1,7 @@
 import { airnowReadings } from "./sources/airnow";
 import { gustKt } from "./sources/metar";
 import { deriveLatents, DerivedLatent } from "./latents";
-import { NOTAM_SOURCE_NAME, registry } from "./sources/registry";
+import { NOTAM_SOURCE_NAME, findSource, registry } from "./sources/registry";
 import { AnySource, Snapshot, SourceContext } from "./sources/types";
 import { alertWhat, NwsAlertSchema } from "./sources/nws_alerts";
 import { AroundCard, FeedReading, buildAround } from "./around";
@@ -197,6 +197,11 @@ export async function buildTransientField(
  * Assemble the published field from already-collected batches; no upstream calls.
  * `feeds` holds what the context sources last said; a disabled one is left out.
  */
+/** A card as open data: from a `restricted` source it keeps the counts and leaves out the records' own words. */
+function openCard(card: AroundCard): AroundCard {
+  return card.sources.some((s) => findSource(s)?.restricted) ? { ...card, plain: null, items: [] } : card;
+}
+
 export function assembleField(
   location: FieldLocation,
   sourceResults: FieldSourceResult[],
@@ -246,7 +251,7 @@ export function assembleField(
     collation,
     latents,
     observations,
-    around: Object.keys(feeds).length ? buildAround(feeds, now) : [],
+    around: Object.keys(feeds).length ? buildAround(feeds, now).map(openCard) : [],
     snapshots,
   };
 }

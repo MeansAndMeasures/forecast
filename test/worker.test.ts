@@ -442,6 +442,10 @@ test("GET /field/current builds the metro cards from storage without asking the 
   assert.equal(body.around.length, 5);
   assert.equal(body.around[0].checked_at, NOW);
   assert.match(body.around.find((c: any) => c.topic === "roads").summary, /No Kansas reading yet/);
+  const buses = body.around.find((c: any) => c.topic === "buses");
+  assert.match(buses.summary, /^1 service alert in effect\./);
+  assert.deepEqual([buses.items, buses.plain], [[], null], "Swiftly's records stay on the pages");
+  assert.ok(body.around.find((c: any) => c.topic === "roads").items.length);
   assert.deepEqual(Object.keys(body.snapshots), ["METAR"]);
   assert.deepEqual(Object.keys(body.collation.sources), ["METAR"]);
   const status = Object.fromEntries(body.sources.map((s: any) => [s.name, s.status]));
@@ -601,7 +605,7 @@ test("bus records stay behind the pages: Swiftly bars passing them on", async ()
   assert.doesNotMatch(JSON.stringify((await get(env, "/")).body), /RIDEKC/);
   for (const path of ["/field/current", "/public/current"]) {
     const said = JSON.stringify((await get(env, path)).body);
-    assert.match(said, /18th Street Bridge/, path);
+    assert.equal(/18th Street Bridge/.test(said), path === "/public/current", `${path}: alerts are for the pages`);
     assert.doesNotMatch(said, /vehicle_id|"1701"|snapshots\/RIDEKC/, path);
   }
   const data = (await open(envWith(env.DB as any, { ASSETS: assets() }), "/data")).body;

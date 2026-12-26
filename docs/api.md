@@ -135,7 +135,7 @@ The public sources page (HTML): the credit for each feed that is running and for
 
 The latest five-minute collection for Forecast's own area, read from storage. Before the first collection it answers 503 with `waiting_for_scheduled_field`. Context sources (`docs/sources.md`) appear in `sources` and `around`, each with the time it last answered in `fetched_at`; their records are at `/snapshots/{SOURCE}`.
 
-`around` holds the "Around the metro" cards, in a fixed order; `buses` is there once `SWIFTLY_API_KEY` is set. It is empty when `USER_LAT` and `USER_LON` are outside the metro:
+`around` holds the "Around the metro" cards, in a fixed order; `buses` is there once `SWIFTLY_API_KEY` is set, with its counts in `summary`, `items` empty and `plain` null. It is empty when `USER_LAT` and `USER_LON` are outside the metro:
 
 ```json
 {

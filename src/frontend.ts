@@ -460,7 +460,7 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
     <section id="now" class="intro" aria-labelledby="page-title">
       <div class="intro-copy">
         <h1 id="page-title">Kansas City right now</h1>
-        <p>Weather, air, roads, creeks and parks, live on both sides of the state line.</p>
+        <p>Weather, air, roads, waterways and parks, live on both sides of the state line.</p>
         <div id="summary" class="field-summary">Loading the latest field state...</div>
       </div>
       <a class="crowdcast-feature" href="/crowdcast">
@@ -614,7 +614,7 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
       NWS_ALERTS: "Official weather alerts",
       NOTAM: "Airspace notices",
       NWS_FORECAST: "Weather forecast by county",
-      NWPS: "Creek and river levels",
+      NWPS: "Waterway levels",
       RIDEKC_ALERTS: "Bus detours and alerts",
       RIDEKC_VEHICLES: "Live bus positions",
       MODOT_ROADS: "Missouri road work and closures",

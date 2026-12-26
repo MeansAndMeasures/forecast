@@ -45,7 +45,7 @@ export function Days({ field }: { field: PublicField }) {
   );
 }
 
-const PLACES: Record<string, string> = { roads: "/roads#roads", buses: "/roads#buses", creeks: "/weather#creeks", er_visits: "/air#er" };
+const PLACES: Record<string, string> = { roads: "/roads#roads", buses: "/roads#buses", creeks: "/weather#waterways", er_visits: "/air#er" };
 
 export function Today(page: PageProps & { field: PublicField }) {
   const { field, parks } = page;

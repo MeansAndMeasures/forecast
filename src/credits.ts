@@ -70,7 +70,7 @@ export const CREDITS: Credit[] = [
     sources: ["NLDN"],
   },
   {
-    what: "Creeks and rivers",
+    what: "Waterways",
     credit: "NOAA National Weather Service, National Water Prediction Service",
     url: "https://water.noaa.gov/",
     sources: ["NWPS"],

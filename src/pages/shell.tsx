@@ -14,12 +14,12 @@ const feed = (source: string): On => (f) => isOn(f, source);
 /** Every page and what can be on it. */
 export const PAGES: PageDef[] = [
   { path: "/", name: "Today", title: "Kansas City today", parts: [["Next few days", "days", (f) => f.forecast !== null], ["Around town", "around"]] },
-  { path: "/weather", name: "Weather", title: "Kansas City weather", parts: [["Alerts", "alerts", feed("NWS_ALERTS")], ["Next few days", "days", (f) => f.forecast !== null], ["By county", "counties", card("weather")], ["Right now", "stations", (f) => f.stations.length > 0], ["Creeks and rivers", "creeks", card("creeks")]] },
+  { path: "/weather", name: "Weather", title: "Kansas City weather", parts: [["Alerts", "alerts", feed("NWS_ALERTS")], ["Next few days", "days", (f) => f.forecast !== null], ["By county", "counties", card("weather")], ["Right now", "stations", (f) => f.stations.length > 0], ["Waterways", "waterways", card("creeks")]] },
   { path: "/air", name: "Air and health", title: "Kansas City air and health", parts: [["Air quality", "quality", (f) => f.air.length > 0], ["Fires", "fires", (f) => isOn(f, "FIRMS") && f.fires !== null], ["Flu, COVID and RSV", "er", card("er_visits")]] },
   { path: "/roads", name: "Roads", title: "Kansas City roads", parts: [["Road closures", "roads", card("roads")], ["Buses", "buses", card("buses")]] },
   { path: "/parks", name: "Parks", title: "Kansas City parks", parts: [["All parks", "all"], ["Shade by neighborhood", "shade"]] },
-  { path: "/map", name: "Map", title: "Kansas City map", parts: [["Weather", "weather", (f) => f.stations.length > 0], ["Air quality", "air", (f) => f.air.length > 0], ["Creeks and rivers", "creeks", card("creeks")], ["Road closures", "closures", (f) => f.around.some((c) => c.topic === "roads" && c.items.length > 0)], ["Parks", "parks"]] },
-  { path: "/data", name: "Data", title: "Forecast data", back: true, parts: [["Feeds", "feeds"], ["Weather stations", "station-readings", (f) => f.stations.length > 0], ["Air monitors", "monitors", (f) => f.air.length > 0], ["Creek gauges", "gauges", card("creeks")], ["Signals", "signals"], ["API", "api"]] },
+  { path: "/map", name: "Map", title: "Kansas City map", parts: [["Weather", "weather", (f) => f.stations.length > 0], ["Air quality", "air", (f) => f.air.length > 0], ["Waterways", "waterways", card("creeks")], ["Road closures", "closures", (f) => f.around.some((c) => c.topic === "roads" && c.items.length > 0)], ["Parks", "parks"]] },
+  { path: "/data", name: "Data", title: "Forecast data", back: true, parts: [["Feeds", "feeds"], ["Weather stations", "station-readings", (f) => f.stations.length > 0], ["Air monitors", "monitors", (f) => f.air.length > 0], ["Waterway gauges", "gauges", card("creeks")], ["Signals", "signals"], ["API", "api"]] },
   { path: "/sources", name: "Sources", title: "Forecast sources", back: true, parts: [] },
 ];
 

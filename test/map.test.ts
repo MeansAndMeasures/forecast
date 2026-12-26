@@ -36,7 +36,7 @@ const layer = (id: string) => layers.find((l) => l.id === id)!;
 
 test("every reading lands inside the metro, where its feed says it is", () => {
   PublicFieldSchema.parse(field);
-  assert.deepEqual(layers.map((l) => l.id), ["weather", "air", "creeks", "closures", "parks"]);
+  assert.deepEqual(layers.map((l) => l.id), ["weather", "air", "waterways", "closures", "parks"]);
   for (const { id, spots } of layers) for (const s of spots) if (s.at) assert.ok(s.at[0] > -95.2 && s.at[0] < -93.4 && s.at[1] > 38.3 && s.at[1] < 39.8, `${id} ${s.name}`);
   assert.deepEqual(layer("weather").spots[0], { id: "KMKC", name: "Downtown", value: "41°", kind: "station", at: [-94.5892, 39.1279], text: "Clear, wind S 10 mph", toward: 0 });
 });
@@ -49,7 +49,7 @@ test("a monitor shows once, by its own name, with its highest reading", () => {
 });
 
 test("a creek due to flood stands out, and a closure sits on its road", () => {
-  const kind = (name: string) => layer("creeks").spots.find((s) => s.name === name)!.kind;
+  const kind = (name: string) => layer("waterways").spots.find((s) => s.name === name)!.kind;
   assert.equal(kind("Missouri River at St. Joseph"), "flood");
   assert.equal(kind("Missouri River at Kansas City"), "high", "below flood stage now, flooding forecast");
   assert.equal(kind("Brush Creek at Ward Parkway"), "creek");

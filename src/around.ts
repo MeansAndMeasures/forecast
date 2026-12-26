@@ -188,7 +188,7 @@ function weatherCard(feed: FeedReading, now: number): AroundCard {
   };
 }
 
-// ── Creeks and rivers ──────────────────────────────────────────────────────
+// ── Waterways ──────────────────────────────────────────────────────────────
 
 const FLOOD_WORDS = ["below flood stage", "near flood stage", "minor flooding", "moderate flooding", "major flooding"];
 
@@ -245,7 +245,7 @@ function creeksCard(feed: FeedReading, now: number): AroundCard {
     ...(coming.length ? [`Flooding forecast on ${names(coming)}.`] : []),
     ...(rated.length && !flooding.length && !near.length && !coming.length ? [calm.length ? `The ${listWords(calm)} ${calm.length === 1 ? "River is" : "rivers are"} below flood stage.` : "Below flood stage."] : []),
   ].join(" ") || null;
-  return { topic: "creeks", title: "Creeks and rivers", basis: "reported", summary: parts.join(" "), plain, items, checked_at: feed.checked_at, sources: ["NWPS"] };
+  return { topic: "creeks", title: "Waterways", basis: "reported", summary: parts.join(" "), plain, items, checked_at: feed.checked_at, sources: ["NWPS"] };
 }
 
 // ── Buses ──────────────────────────────────────────────────────────────────

@@ -51,7 +51,9 @@ export function Weather(page: Props) {
         </Part>
       )}
       <CardPart c={card(field, "weather")} id="counties" title="By county" head={["County", "Next 24 hours"]} />
-      <CardPart c={creeks} id="creeks" say rows={creeks?.items.filter((i) => i.flag)} head={["Creek", "Level"]} />
+      {/* The section's earlier address. */}
+      <div id="creeks" />
+      <CardPart c={creeks} id="waterways" say rows={creeks?.items.filter((i) => i.flag)} head={["Waterway", "Level"]} />
     </>
   );
 }

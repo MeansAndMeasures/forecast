@@ -16,7 +16,7 @@ export type Spot = {
   /** Degrees the wind blows toward. */
   toward?: number;
 };
-export type LayerId = "weather" | "air" | "creeks" | "closures" | "parks";
+export type LayerId = "weather" | "air" | "waterways" | "closures" | "parks";
 export type Layer = { id: LayerId; name: string; tab: string; spots: Spot[]; alerts?: Alert[] };
 
 const middle = (lines: At[][]): At | null => {
@@ -46,7 +46,7 @@ export function mapLayers(field: PublicField, board: Board | null): Layer[] {
       ],
     },
     {
-      id: "creeks", name: "Creeks and rivers", tab: "Creeks",
+      id: "waterways", name: "Waterways", tab: "Waterways",
       spots: items("creeks").map((i) => ({
         id: i.name, name: i.name, text: i.text, at: i.at ?? null,
         // Its level now decides; a flood still ahead is `flag`.

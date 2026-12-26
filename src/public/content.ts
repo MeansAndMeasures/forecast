@@ -82,7 +82,7 @@ export const SOURCE_WORDS: Record<string, { name: string; what: string }> = {
   AIRNOW: { name: "AirNow", what: "Ozone and particles" },
   NWS_ALERTS: { name: "National Weather Service alerts", what: "Warnings, watches, advisories" },
   NWS_FORECAST: { name: "National Weather Service forecast", what: "Temperature, wind, rain, snow, ice" },
-  NWPS: { name: "NOAA river gauges", what: "Creek and river levels" },
+  NWPS: { name: "NOAA river gauges", what: "Waterway levels" },
   MODOT_ROADS: { name: "MoDOT", what: "Missouri closures and work zones" },
   KDOT_ROADS: { name: "KDOT", what: "Kansas closures and work zones" },
   RIDEKC_ALERTS: { name: "RideKC service alerts", what: "Detours and stop changes" },

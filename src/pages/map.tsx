@@ -19,7 +19,8 @@ export function MapPage({ field, parks, live, Canvas }: PageProps & { field: Pub
     if (!live) return;
     const follow = () => {
       if (location.hash) window.scrollTo(0, 0);
-      setPicked({ layer: (location.hash.slice(1) || null) as LayerId | null, spot: null });
+      // #creeks is the waterways view's earlier address.
+      setPicked({ layer: (location.hash.slice(1).replace("creeks", "waterways") || null) as LayerId | null, spot: null });
     };
     follow();
     addEventListener("hashchange", follow);

@@ -44,7 +44,7 @@ export function Data({ field, latents, ...page }: PageProps) {
         </Part>
       )}
       {creeks && (
-        <Part title="Creek gauges" id="gauges">
+        <Part title="Waterway gauges" id="gauges">
           <p class="say">{creeks.summary}</p>
           <Table head={["Gauge", "Level"]} rows={creeks.items.map((i) => [i.name, i.text])} />
         </Part>

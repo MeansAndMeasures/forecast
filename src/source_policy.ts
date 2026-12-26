@@ -11,7 +11,7 @@
 import { readAirNow, airnowObservedAtSeconds } from "./sources/airnow";
 import { weekEndMs } from "./sources/cdc_ed";
 import { currentGaugeReading, NwpsGauge } from "./sources/nwps";
-import { centralTimeMs, vehicleTimeMs } from "./sources/ridekc";
+import { RideKcAlert, RideKcVehicle } from "./sources/ridekc";
 import {
   CLOCK_SKEW_MS,
   HOUR,
@@ -323,11 +323,11 @@ export function stampsFor(source: string, record: unknown, retrievedAt: Instant)
     case "RIDEKC_ALERTS":
       return {
         ...base,
-        effective_from: centralTimeMs(str(r.activePeriodStart)),
-        effective_until: centralTimeMs(str(r.activePeriodEnd)),
+        effective_from: fromEpochSeconds((record as RideKcAlert).periods[0]?.start),
+        effective_until: fromEpochSeconds((record as RideKcAlert).periods.at(-1)?.end),
       };
     case "RIDEKC_VEHICLES":
-      return { ...base, observed_at: vehicleTimeMs({ timeStamp: str(r.timeStamp) ?? "" }) };
+      return { ...base, observed_at: fromEpochSeconds((record as RideKcVehicle).reported_at) };
     case "MODOT_ROADS":
     case "KDOT_ROADS":
       return {

@@ -52,6 +52,11 @@ export function knownSourceNames(): string[] {
   return [...new Set([...sourceNames(), NOTAM_SOURCE_NAME])];
 }
 
+/** Sources whose stored records anyone may take from `/snapshots/{SOURCE}`. */
+export function publicSourceNames(): string[] {
+  return knownSourceNames().filter((name) => !findSource(name)?.restricted);
+}
+
 /** Sources that belong in the hourly cross-source collation. */
 export function collatedSourceNames(): string[] {
   return knownSourceNames().filter((name) => !findSource(name)?.context);

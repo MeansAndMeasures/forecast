@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 
 import worker, { Env, runTick } from "../src/worker/index";
 import { appendLatent, appendPlaceSignal, appendSnapshot, recordSourceRun } from "../src/worker/store";
-import { knownSourceNames, sourceNames } from "../src/sources/registry";
+import { publicSourceNames, sourceNames } from "../src/sources/registry";
 import { fakeD1 } from "./helpers/d1";
 import { NOW, metroRoutes, stubFeeds } from "./helpers/metro_feeds";
 import { ADVISORY, AIRNOW, AT, METAR } from "./helpers/public_records";
@@ -22,7 +22,7 @@ import { clearGridCellCache } from "../src/sources/nws_forecast";
 const BASE = "https://forecast.test";
 
 function envWith(db = fakeD1(), extra: Partial<Env> = {}): Env {
-  return { DB: db, RIDEKC_REGISTERED: "1", ...extra } as Env;
+  return { DB: db, SWIFTLY_API_KEY: "k", ...extra } as Env;
 }
 
 async function get(env: Env, path: string, headers: Record<string, string> = { Accept: "application/json" }) {
@@ -62,7 +62,7 @@ test("GET / lists the endpoint index for JSON clients and HTML otherwise", async
     "/sources/status",
     "/field/current",
     "/public/current",
-    ...knownSourceNames().map((s) => `/snapshots/${s}`),
+    ...publicSourceNames().map((s) => `/snapshots/${s}`),
     "/collations/latest",
     "/latents/latest",
     "/latents?name=",
@@ -403,7 +403,7 @@ test("context sources keep their own pace, and an unchanged answer isn't stored 
   seen.length = 0;
   mock.timers.setTime(NOW + 10 * MIN - 5_000);
   await runTick(env);
-  assert.equal(seen.filter((u) => u.startsWith("https://lets.ridekc.org/")).length, 2);
+  assert.equal(seen.filter((u) => u.startsWith("https://api.goswift.ly/")).length, 2);
   assert.equal(seen.some((u) => u.startsWith("https://traveler.modot.org/")), false);
   assert.equal(rowsOf(db, "RIDEKC_ALERTS"), 1, "same answer, one row");
   assert.equal(rowsOf(db, "METAR"), 3, "every-tick sources are stored as before");
@@ -474,7 +474,7 @@ test("an answer of nothing replaces the last answer with records", async () => {
   stubFeeds(everyFeed());
   await runTick(env);
   mock.timers.setTime(NOW + 10 * MIN);
-  stubFeeds([["https://lets.ridekc.org/service-alerts", { success: true, result: [] }], ...everyFeed()]);
+  stubFeeds([["https://api.goswift.ly/real-time/kcata/gtfs-rt-alerts/", { header: { timestamp: 1 } }], ...everyFeed()]);
   await runTick(env);
   const { body } = await get(env, "/field/current");
   assert.match(body.around.find((c: any) => c.topic === "buses").summary, /^0 service alerts in effect\./);
@@ -589,18 +589,37 @@ test("GET /public/current and the pages read the scheduled collection and never 
   assert.deepEqual(asked, []);
 });
 
-test("buses stay off, card included, until RideKC registration", async () => {
+test("bus records stay behind the pages: Swiftly bars passing them on", async () => {
   clearGridCellCache();
   mock.timers.enable({ apis: ["Date"], now: NOW });
-  const env = envWith(fakeD1(), { RIDEKC_REGISTERED: undefined });
+  const env = envWith();
+  stubFeeds(everyFeed());
+  await runTick(env);
+  assert.equal(rowsOf(env.DB as any, "RIDEKC_VEHICLES"), 1);
+  for (const s of ["RIDEKC_ALERTS", "RIDEKC_VEHICLES"]) assert.equal((await get(env, `/snapshots/${s}`)).res.status, 404, s);
+  assert.equal((await get(env, "/snapshots/NWPS")).res.status, 200);
+  assert.doesNotMatch(JSON.stringify((await get(env, "/")).body), /RIDEKC/);
+  for (const path of ["/field/current", "/public/current"]) {
+    const said = JSON.stringify((await get(env, path)).body);
+    assert.match(said, /18th Street Bridge/, path);
+    assert.doesNotMatch(said, /vehicle_id|"1701"|snapshots\/RIDEKC/, path);
+  }
+  const data = (await open(envWith(env.DB as any, { ASSETS: assets() }), "/data")).body;
+  assert.doesNotMatch(data, /href="\/snapshots\/RIDEKC/);
+});
+
+test("buses stay off, card included, until the key is in", async () => {
+  clearGridCellCache();
+  mock.timers.enable({ apis: ["Date"], now: NOW });
+  const env = envWith(fakeD1(), { SWIFTLY_API_KEY: undefined });
   const seen = stubFeeds(everyFeed());
   await runTick(env);
   const { body } = await get(env, "/field/current");
-  assert.ok(!seen.some((u) => u.includes("ridekc")));
+  assert.ok(!seen.some((u) => u.includes("goswift")));
   assert.deepEqual(body.around.map((c: any) => c.topic), ["weather", "roads", "creeks", "er_visits"]);
   assert.doesNotMatch((await get(env, "/sources", {})).body, /RideKC/);
   for (const { path } of PAGES) {
-    const page = (await open(envWith(env.DB as any, { RIDEKC_REGISTERED: undefined, ASSETS: assets() }), path)).body;
+    const page = (await open(envWith(env.DB as any, { SWIFTLY_API_KEY: undefined, ASSETS: assets() }), path)).body;
     assert.doesNotMatch(page.replace(/<script id="first"[\s\S]*/, ""), /\bbus(es)?\b|RideKC/i, path);
   }
 });

@@ -179,3 +179,30 @@ export function assessTemporal(
   if (policy.reconfirmWithinMs !== undefined && retAge > policy.reconfirmWithinMs) return out("unconfirmed", phase);
   return out("current", phase);
 }
+
+/** Epoch ms of a zone-less Kansas City wall-clock time, daylight saving included. */
+export function centralTimeMs(local: string | null | undefined): number | null {
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}(?::\d{2})?)/.exec(local ?? "");
+  if (!m) return null;
+  const asUtc = Date.parse(`${m[1]}T${m[2]}Z`);
+  if (!Number.isFinite(asUtc)) return null;
+  const offsetAt = (t: number) => {
+    const p = Object.fromEntries(
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/Chicago",
+        hourCycle: "h23",
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+        hour: "numeric",
+        minute: "numeric",
+      })
+        .formatToParts(t)
+        .map((x) => [x.type, Number(x.value)]),
+    );
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(t / 60_000) * 60_000;
+  };
+  // Two passes settle the hour either side of a clock change.
+  const first = asUtc - offsetAt(asUtc);
+  return asUtc - offsetAt(first);
+}

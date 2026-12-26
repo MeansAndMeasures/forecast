@@ -123,7 +123,7 @@ npx wrangler d1 migrations apply forecast   # apply pending migrations
 | `NEXRAD_STATIONS` | both | optional; comma-separated station IDs (e.g. `KEAX,KTWX`) |
 | `NLDN_TOKEN`, `NLDN_ENDPOINT` | both | optional; subscription-gated lightning |
 | `PREDICTHQ_API_KEY` | both | optional; enables EVENTS source |
-| `RIDEKC_REGISTERED` | both | `1` once registered with RideKC for real-time data; turns on the bus feeds and card |
+| `SWIFTLY_API_KEY` | both | turns on the RideKC bus feeds and card; key from Swiftly, which runs RideKC's real-time feed |
 | `EVENTS_TIMEZONE` | both | default `America/Chicago` |
 | `EVENTS_LOOKAHEAD_HOURS` | both | default `24` |
 | `PREDICTHQ_CATEGORIES`, `PREDICTHQ_LIMIT` | both | optional event query tuning |

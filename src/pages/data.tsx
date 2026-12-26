@@ -26,7 +26,7 @@ export function Data({ field, latents, ...page }: PageProps) {
       {field && (
         <Part title="Feeds" id="feeds">
           <Table head={["Reads", "Status", "Latest", "Raw"]} rows={feeds.map((c) => [
-            c.what, STATE[c.state], c.latest_at ? time(c.latest_at, now) : "–", <a class="data" href={c.href}>{c.source}</a>,
+            c.what, STATE[c.state], c.latest_at ? time(c.latest_at, now) : "–", c.href ? <a class="data" href={c.href}>{c.source}</a> : "–",
           ])} />
         </Part>
       )}

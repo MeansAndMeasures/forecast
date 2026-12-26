@@ -23,7 +23,7 @@ test("the page credits what is running, in the words each one asks for", () => {
   assert.match(keyless, /Mapping Inequality.*CC BY-NC 2\.5/);
   assert.doesNotMatch(keyless, /AirNow|PredictHQ|FIRMS|RideKC|\{date\}/);
 
-  const keyed = page({ AIRNOW_API_KEY: "k", PREDICTHQ_API_KEY: "k", FIRMS_MAP_KEY: "k", NEXRAD_STATIONS: "KEAX", RIDEKC_REGISTERED: "1" });
+  const keyed = page({ AIRNOW_API_KEY: "k", PREDICTHQ_API_KEY: "k", FIRMS_MAP_KEY: "k", NEXRAD_STATIONS: "KEAX", SWIFTLY_API_KEY: "k" });
   assert.match(keyed, /Kansas Department of Health and Environment, Missouri Department of Natural Resources.*U\.S\. EPA AirNow program/);
   assert.match(keyed, /Events by PredictHQ/);
   assert.match(keyed, /RideKC, Kansas City Area Transportation Authority/);

@@ -8,7 +8,8 @@ import { cdcEdSource } from "../src/sources/cdc_ed";
 import { currentGaugeReading, nwpsSource } from "../src/sources/nwps";
 import { clearGridCellCache, nwsForecastSource, parseValidTime } from "../src/sources/nws_forecast";
 import { alertWhat, nwsAlertsSource } from "../src/sources/nws_alerts";
-import { centralTimeMs, rideKcAlertsSource, rideKcVehiclesSource } from "../src/sources/ridekc";
+import { rideKcAlertsSource, rideKcVehiclesSource } from "../src/sources/ridekc";
+import { centralTimeMs } from "../src/temporal";
 import { kdotRoadsSource, modotRoadsSource } from "../src/sources/road_events";
 import { SOURCE_POLICIES, latestStatedObservation, stampsFor } from "../src/source_policy";
 import { SourceContext } from "../src/sources/types";
@@ -24,7 +25,7 @@ afterEach(() => {
   mock.timers.reset();
 });
 
-const ctx = (over: Partial<SourceContext> = {}): SourceContext => ({ lat: 39.0997, lon: -94.5786, radiusMiles: 30, env: { RIDEKC_REGISTERED: "1" }, ...over });
+const ctx = (over: Partial<SourceContext> = {}): SourceContext => ({ lat: 39.0997, lon: -94.5786, radiusMiles: 30, env: { SWIFTLY_API_KEY: "k" }, ...over });
 
 test("the metro is eleven counties in two states, and context sources stay inside it", () => {
   assert.deepEqual([...new Set(METRO_COUNTIES.map((c) => c.state))].sort(), ["KS", "MO"]);
@@ -97,22 +98,47 @@ test("NWPS stand-ins for no reading never read as a level", async () => {
   assert.equal(latestStatedObservation("NWPS", rows, NOW), Date.parse("2026-12-22T22:45:00Z"));
 });
 
-test("RideKC local times follow Kansas City's clock, summer and winter", () => {
+test("local times follow Kansas City's clock, summer and winter", () => {
   assert.equal(centralTimeMs("2026-12-01T00:00:00"), Date.parse("2026-12-01T06:00:00Z"));
   assert.equal(centralTimeMs("2026-07-01T00:00:00"), Date.parse("2026-07-01T05:00:00Z"));
   assert.equal(centralTimeMs("2026-03-08T03:00:00"), Date.parse("2026-03-08T08:00:00Z"));
   assert.equal(centralTimeMs(null), null);
 });
 
-test("RideKC keeps buses on a route, drops plates, and rejects a failed envelope", async () => {
+test("RideKC: buses on a route, no plates, the key sent as Swiftly asks", async () => {
   stubFeeds(metroRoutes());
+  const stub = globalThis.fetch;
+  const keys: (string | null)[] = [];
+  globalThis.fetch = ((url: string, init?: RequestInit) => {
+    keys.push(new Headers(init?.headers).get("authorization"));
+    return stub(url, init);
+  }) as typeof fetch;
   const buses = await rideKcVehiclesSource.fetch(ctx());
-  assert.deepEqual(buses.map((b) => b.vehicleId), ["1701", "1702", "1704"]);
-  assert.equal("vehicleLicensePlate" in buses[0], false);
+  assert.deepEqual(keys, ["k"]);
+  assert.deepEqual(buses.map((b) => [b.vehicle_id, b.route_id]), [["1701", "101"], ["1702", "101"], ["1704", "102"]]);
+  assert.doesNotMatch(JSON.stringify(buses), /KS 1/);
   assert.equal(stampsFor("RIDEKC_VEHICLES", buses[0], NOW).observed_at, Date.parse("2026-12-22T22:56:03Z"));
 
-  stubFeeds([["https://lets.ridekc.org/", { success: false, error: "x", result: [] }]]);
-  await assert.rejects(rideKcAlertsSource.fetch(ctx()), /success: false/);
+  const alerts = await rideKcAlertsSource.fetch(ctx());
+  assert.deepEqual(alerts[0], {
+    id: "a1",
+    header: "18th Street Bridge Construction",
+    description: "Use the stop at 20th St.",
+    effect: "DETOUR",
+    cause: "CONSTRUCTION",
+    periods: [{ start: Date.parse("2026-12-01T06:00:00Z") / 1000, end: Date.parse("2027-02-01T06:00:00Z") / 1000 }],
+    route_ids: ["101"],
+  });
+  assert.equal(alerts[2].periods[0].end, null);
+});
+
+test("RideKC: no alerts is an answer; a body that isn't the feed is an error", async () => {
+  const at = "https://api.goswift.ly/";
+  stubFeeds([[at, { header: { timestamp: "1797980250" } }]]);
+  assert.deepEqual(await rideKcAlertsSource.fetch(ctx()), []);
+  stubFeeds([[at, { success: false, errorMessage: "x" }]]);
+  await assert.rejects(rideKcAlertsSource.fetch(ctx()), /not understood/);
+  assert.equal(rideKcAlertsSource.isEnabled(ctx({ env: {} })), false);
 });
 
 test("road events keep the metro's own, on both sides of the line", async () => {

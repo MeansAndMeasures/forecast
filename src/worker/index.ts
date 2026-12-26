@@ -16,7 +16,7 @@ import {
   SourceRunStatus,
 } from "./store";
 import { collate } from "./collate";
-import { knownSourceNames, registry, sourceNames } from "../sources/registry";
+import { publicSourceNames, registry, sourceNames } from "../sources/registry";
 import { AnySource, SourceContext } from "../sources/types";
 import { deriveLatents } from "../latents";
 import { coversMetro, nearRows } from "../metro";
@@ -64,8 +64,8 @@ export interface Env {
   /** Optional NMS overrides, e.g. the staging endpoints. Default: production. */
   FAA_NMS_BASE_URL?: string;
   FAA_NMS_AUTH_URL?: string;
-  /** "1" once registered with RideKC for its real-time data. */
-  RIDEKC_REGISTERED?: string;
+  /** Swiftly's key for RideKC's real-time feed. */
+  SWIFTLY_API_KEY?: string;
   /** Days of raw place_signals to keep. Unset/0 = never prune (rollup only). */
   PLACE_SIGNALS_RETENTION_DAYS?: string;
 }
@@ -91,7 +91,7 @@ function wantsHtml(req: Request): boolean {
 }
 
 function endpointIndex() {
-  const snapshotRoutes = knownSourceNames().map((s) => `/snapshots/${s}`);
+  const snapshotRoutes = publicSourceNames().map((s) => `/snapshots/${s}`);
   return {
     endpoints: [
       "/healthz",
@@ -562,7 +562,7 @@ export default {
     const m = url.pathname.match(/^\/snapshots\/([A-Z0-9_]+)$/);
     if (m) {
       const source = m[1];
-      if (!knownSourceNames().includes(source)) return json({ error: "unknown_source" }, 404);
+      if (!publicSourceNames().includes(source)) return json({ error: "unknown_source" }, 404);
       const snap = await latestSnapshot(env.DB, source);
       return snap ? json(snap) : json({ error: "no_snapshot" }, 404);
     }

@@ -11,6 +11,7 @@ import { airnowReadings } from "../sources/airnow";
 import { gustKt, visibilitySm } from "../sources/metar";
 import { NwsAlertSchema } from "../sources/nws_alerts";
 import { NwsForecast, parseValidTime } from "../sources/nws_forecast";
+import { findSource } from "../sources/registry";
 import { stampsFor, sourcePolicy } from "../source_policy";
 import { assessRecord, assessSourceHealth, occurrenceCount, SourceHealth, SourceRunRecord } from "../source_health";
 import { AirReading, Alert, Coverage, Evidence, Period, PublicField, StationReading } from "./contract";
@@ -307,6 +308,6 @@ function coverageOf(source: string, h: SourceHealth): Coverage {
     ...sourceWords(source),
     state: off ? "off" : STATES[h.coverage],
     latest_at: h.last_observed_at ?? h.last_success_at,
-    href: `/snapshots/${source}`,
+    href: findSource(source)?.restricted ? null : `/snapshots/${source}`,
   };
 }

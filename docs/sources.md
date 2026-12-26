@@ -204,11 +204,13 @@ Creek and river levels from NOAA's National Water Prediction Service.
 
 RideKC detours and service alerts, and live bus positions, on both sides of the state line.
 
-- **Endpoints**: `https://lets.ridekc.org/service-alerts` and `/vehicle-positions`, the feeds behind RideKC's trip planner. They are open but undocumented, so a change there shows up as an `error` status.
-- **Times**: alert periods are Kansas City wall-clock time with no zone; vehicle times are UTC with no zone
-- **Filtering**: vehicles not assigned to a route are dropped; license plates are not kept
-- **Authentication**: none
-- **Enabled when**: `RIDEKC_REGISTERED` is `1`. RideKC's terms (https://ridekc.org/legal) ask developers to register before using its real-time data. The bus card appears once this is set.
+- **Endpoints**: `https://api.goswift.ly/real-time/kcata/gtfs-rt-alerts/v2` and `/gtfs-rt-vehicle-positions`, both `?format=json`. Swiftly runs RideKC's real-time feed; its [API reference](https://docs.goswift.ly/docs/realtime-standalone/d08fc97489edb-swiftly-api-reference) describes them.
+- **Shape**: GTFS-realtime entities, flattened to the fields Forecast uses. Keys are read as `active_period` or `activePeriod`, and times as numbers or strings, because JSON writers for GTFS-realtime differ on both.
+- **Times**: epoch seconds. An alert with no period applies for as long as the feed carries it.
+- **Filtering**: vehicles with no route, position or time are dropped; license plates are not kept
+- **Authentication**: `SWIFTLY_API_KEY`, sent as the `Authorization` header
+- **Enabled when**: `SWIFTLY_API_KEY` is set. The bus card appears with it.
+- **Records**: `restricted`. Swiftly's [license](https://www.goswift.ly/api-license) bars passing its data on, so `/snapshots/RIDEKC_ALERTS` and `/snapshots/RIDEKC_VEHICLES` answer 404; the pages and `around` use what they say.
 - **Cadence**: 10 minutes
 
 ### MODOT_ROADS and KDOT_ROADS — `src/sources/road_events.ts` (context)

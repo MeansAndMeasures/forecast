@@ -62,46 +62,41 @@ export const GAUGES = {
   ],
 };
 
-const alert = (headerText: string, start: string, end: string | null) => ({
-  causeText: "Construction",
-  effectText: "Detour",
-  severityText: "Info",
-  activePeriodStart: start,
-  activePeriodEnd: end,
-  headerText,
-  fullDescriptionText: "<p>Use the stop at 20th St.</p>",
-  moreInfoUrl: null,
-  externalServiceAlertId: 12,
-  feedGeneratedAtUtc: null,
-  effectedEntities: [{ globalRouteSettingId: 5 }],
+/** Swiftly's JSON, in the two spellings its GTFS-realtime writers use. */
+const secs = (iso: string) => Math.floor(Date.parse(iso) / 1000);
+const HEADER = { gtfs_realtime_version: "2.0", incrementality: "FULL_DATASET", timestamp: secs("2026-12-22T22:57:30Z") };
+const alert = (id: string, header: string, start: string, end: string | null) => ({
+  id,
+  alert: {
+    active_period: [{ start: secs(start), ...(end ? { end: secs(end) } : {}) }],
+    informed_entity: [{ route_id: "101" }, { route_id: "101", stop_id: "5" }, { agency_id: "1" }],
+    cause: "CONSTRUCTION",
+    effect: "DETOUR",
+    header_text: { translation: [{ text: "Desvío", language: "es" }, { text: header, language: "en" }] },
+    description_text: { translation: [{ text: "Use the stop at 20th St." }] },
+  },
 });
 export const RIDEKC_ALERTS = {
-  success: true,
-  error: null,
-  result: [
-    alert("18th Street Bridge Construction", "2026-12-01T00:00:00", "2027-02-01T00:00:00"),
-    alert("Already over", "2026-11-01T00:00:00", "2026-12-22T16:59:00"),
-    alert("I-70 closure reroute", "2026-12-28T00:00:00", null),
+  header: HEADER,
+  entity: [
+    alert("a1", "18th Street Bridge Construction", "2026-12-01T06:00:00Z", "2027-02-01T06:00:00Z"),
+    alert("a2", "Already over", "2026-11-01T05:00:00Z", "2026-12-22T22:59:00Z"),
+    alert("a3", "I-70 closure reroute", "2026-12-28T06:00:00Z", null),
   ],
 };
 
-const bus = (vehicleId: string, routeId: number | null, timeStamp: string) => ({
-  id: 1,
-  vehicleId,
-  vehicleLicensePlate: "KS 1",
-  routeId,
-  routeShortName: routeId === null ? null : "MAX",
-  headsign: "Downtown",
-  latitude: 39.1,
-  longitude: -94.58,
-  bearing: 90,
-  speed: 4.2,
-  timeStamp,
+const bus = (id: string, routeId: string | null, at: string) => ({
+  id,
+  vehicle: {
+    ...(routeId ? { trip: { tripId: "8", startDate: "20261222", routeId } } : {}),
+    position: { latitude: 39.1, longitude: -94.58, bearing: 90, speed: 4.2 },
+    timestamp: String(secs(at)),
+    vehicle: { id, label: id, licensePlate: "KS 1" },
+  },
 });
 export const RIDEKC_VEHICLES = {
-  success: true,
-  error: null,
-  result: [bus("1701", 101, "2026-12-22T22:56:03"), bus("1702", 101, "2026-12-22T22:57:00"), bus("1703", null, "2026-12-22T22:57:00"), bus("1704", 102, "2026-12-22T19:00:00")],
+  header: { gtfsRealtimeVersion: "2.0", incrementality: "FULL_DATASET", timestamp: String(HEADER.timestamp) },
+  entity: [bus("1701", "101", "2026-12-22T22:56:03Z"), bus("1702", "101", "2026-12-22T22:57:00Z"), bus("1703", null, "2026-12-22T22:57:00Z"), bus("1704", "102", "2026-12-22T19:00:00Z")],
 };
 
 const KC: [number, number][] = [[-94.55, 39.05], [-94.551, 39.06], [-94.552, 39.07]];
@@ -188,8 +183,8 @@ export function metroRoutes(): [string, unknown][] {
     ["https://api.weather.gov/points/", { properties: { gridId: "EAX", gridX: 44, gridY: 51 } }],
     ["https://api.weather.gov/gridpoints/EAX/44,51", GRID],
     ["https://api.water.noaa.gov/nwps/v1/gauges?", GAUGES],
-    ["https://lets.ridekc.org/service-alerts", RIDEKC_ALERTS],
-    ["https://lets.ridekc.org/vehicle-positions", RIDEKC_VEHICLES],
+    ["https://api.goswift.ly/real-time/kcata/gtfs-rt-alerts/v2?format=json", RIDEKC_ALERTS],
+    ["https://api.goswift.ly/real-time/kcata/gtfs-rt-vehicle-positions?format=json", RIDEKC_VEHICLES],
     ["https://traveler.modot.org/", MODOT],
     ["https://ks.carsprogram.org/", KDOT],
     ["https://data.cdc.gov/resource/rdmq-nq56.json?", ER],

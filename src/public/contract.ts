@@ -107,7 +107,8 @@ export const CoverageSchema = z.object({
   state: z.enum(["reporting", "none_found", "not_reporting", "off"]),
   /** Newest reading, or the newest answer for a source of notices. */
   latest_at: when,
-  href: z.string(),
+  /** Its records, or null when the feed's terms bar passing them on. */
+  href: z.string().nullable(),
 });
 
 export const PublicFieldSchema = z.object({

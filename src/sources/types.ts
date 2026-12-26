@@ -44,6 +44,11 @@ export interface Source<T = unknown> {
    * - leaves the source out of the hourly cross-source collation.
    */
   context?: boolean;
+  /**
+   * Set when the feed's terms allow showing its data and bar passing the
+   * records on. Pages use them; `/snapshots/{SOURCE}` does not serve them.
+   */
+  restricted?: boolean;
 }
 
 /** Fetch JSON, failing loudly on any non-2xx answer. */

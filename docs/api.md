@@ -43,8 +43,6 @@ Enumerates available endpoints. The `snapshots/*` entries reflect the current so
     "/snapshots/NOTAM",
     "/snapshots/NWS_FORECAST",
     "/snapshots/NWPS",
-    "/snapshots/RIDEKC_ALERTS",
-    "/snapshots/RIDEKC_VEHICLES",
     "/snapshots/MODOT_ROADS",
     "/snapshots/KDOT_ROADS",
     "/snapshots/CDC_ED_VISITS",
@@ -137,7 +135,7 @@ The public sources page (HTML): the credit for each feed that is running and for
 
 The latest five-minute collection for Forecast's own area, read from storage. Before the first collection it answers 503 with `waiting_for_scheduled_field`. Context sources (`docs/sources.md`) appear in `sources` and `around`, each with the time it last answered in `fetched_at`; their records are at `/snapshots/{SOURCE}`.
 
-`around` holds the "Around the metro" cards, in a fixed order; `buses` is there once `RIDEKC_REGISTERED` is set. It is empty when `USER_LAT` and `USER_LON` are outside the metro:
+`around` holds the "Around the metro" cards, in a fixed order; `buses` is there once `SWIFTLY_API_KEY` is set. It is empty when `USER_LAT` and `USER_LON` are outside the metro:
 
 ```json
 {
@@ -158,7 +156,7 @@ The latest five-minute collection for Forecast's own area, read from storage. Be
 
 ## `GET /snapshots/{SOURCE}`
 
-Returns the most recent stored snapshot for the named source. `{SOURCE}` **MUST** be a value present in the registry; see `docs/sources.md`.
+Returns the most recent stored snapshot for the named source. `{SOURCE}` **MUST** be a value present in the registry; see `docs/sources.md`. A source marked `restricted` there answers 404, because its terms bar passing its records on.
 
 **`200`**
 

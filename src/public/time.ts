@@ -1,6 +1,5 @@
 /** Times as people here say them. All Kansas City time. */
-import { centralTimeMs } from "../sources/ridekc";
-import { HOUR } from "../temporal";
+import { HOUR, centralTimeMs } from "../temporal";
 import { KC_TIME_ZONE } from "./content";
 
 const part = (ms: number, opts: Intl.DateTimeFormatOptions) =>

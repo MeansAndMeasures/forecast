@@ -7,11 +7,11 @@
  * reading since" and when, so silence never reads as good news.
  */
 import { listWords } from "./metro";
-import { HOUR } from "./temporal";
+import { HOUR, fromEpochSeconds } from "./temporal";
 import { CdcEdVisits, weekEndMs } from "./sources/cdc_ed";
 import { ForecastLayer, NwsForecast, parseValidTime } from "./sources/nws_forecast";
 import { FLOOD_LEVELS, NwpsGauge, currentGaugeReading, gaugeReading } from "./sources/nwps";
-import { RideKcAlert, RideKcVehicle, centralTimeMs, vehicleTimeMs } from "./sources/ridekc";
+import { RideKcAlert, RideKcVehicle } from "./sources/ridekc";
 import { RoadEvent, roadEventInEffect } from "./sources/road_events";
 import { roadName, workWords } from "./road_words";
 import { SOURCE_POLICIES } from "./source_policy";
@@ -247,24 +247,34 @@ function creeksCard(feed: FeedReading, now: number): AroundCard {
 
 const SOON = 14 * 24 * HOUR;
 
+/** "SIGNIFICANT_DELAYS" to "Significant delays". */
+function effectWords(a: RideKcAlert): string {
+  if (!a.effect || /^(OTHER|UNKNOWN|NO)_EFFECT$/.test(a.effect)) return "Service alert";
+  const said = a.effect.toLowerCase().replace(/_/g, " ");
+  return said[0].toUpperCase() + said.slice(1);
+}
+
 function busesCard(alerts: FeedReading, vehicles: FeedReading, now: number): AroundCard {
-  const windows = ((alerts.data ?? []) as RideKcAlert[]).map((a) => ({
-    a,
-    from: centralTimeMs(a.activePeriodStart),
-    to: centralTimeMs(a.activePeriodEnd),
-  }));
-  const active = windows.filter((w) => (w.from ?? 0) <= now && (w.to === null || w.to > now));
+  // An alert can apply in several windows; the first one not yet over is the one that matters.
+  const windows = ((alerts.data ?? []) as RideKcAlert[]).flatMap((a) => {
+    const spans = (a.periods.length ? a.periods : [{ start: null, end: null }])
+      .map((p) => ({ a, from: fromEpochSeconds(p.start), to: fromEpochSeconds(p.end) }))
+      .filter((w) => w.to === null || w.to > now)
+      .sort((x, y) => (x.from ?? 0) - (y.from ?? 0));
+    return spans.slice(0, 1);
+  });
+  const active = windows.filter((w) => (w.from ?? 0) <= now);
   const soon = windows.filter((w) => w.from !== null && w.from > now && w.from <= now + SOON);
   const maxAge = SOURCE_POLICIES.RIDEKC_VEHICLES.currentMaxAgeMs!;
   const buses = ((vehicles.data ?? []) as RideKcVehicle[]).filter((v) => {
-    const t = vehicleTimeMs(v);
+    const t = fromEpochSeconds(v.reported_at);
     return t !== null && now - t <= maxAge;
   });
 
   const parts: string[] = [];
   parts.push(alerts.data === null ? noReading(alerts, "service alert ") : `${count(active.length, "service alert")} in effect.`);
   if (buses.length) {
-    const routes = new Set(buses.map((v) => v.routeShortName ?? v.routeId)).size;
+    const routes = new Set(buses.map((v) => v.route_id)).size;
     parts.push(`${count(buses.length, "bus", "buses")} out on ${count(routes, "route")}.`);
   }
   return {
@@ -272,13 +282,13 @@ function busesCard(alerts: FeedReading, vehicles: FeedReading, now: number): Aro
     title: "Buses",
     basis: "reported",
     summary: parts.join(" "),
-    plain: alerts.data === null ? null : active.length ? `${listSome(active.map(({ a }) => clip(a.headerText, 80) || "Service alert"))}.` : "Routes are running without alerts.",
+    plain: alerts.data === null ? null : active.length ? `${listSome(active.map(({ a }) => clip(a.header, 80) || "Service alert"))}.` : "Routes are running without alerts.",
     items: [
       ...active.map(({ a, to }) => ({
-        name: clip(a.headerText, 120) || "RideKC service alert",
-        text: [a.effectText ?? "Service alert", ...(to ? [`until ${day(to)}`] : [])].join(", "),
+        name: clip(a.header, 120) || "RideKC service alert",
+        text: [effectWords(a), ...(to ? [`until ${day(to)}`] : [])].join(", "),
       })),
-      ...soon.map(({ a, from }) => ({ name: clip(a.headerText, 120) || "RideKC service alert", text: `${a.effectText ?? "Service alert"}, starts ${day(from!)}` })),
+      ...soon.map(({ a, from }) => ({ name: clip(a.header, 120) || "RideKC service alert", text: `${effectWords(a)}, starts ${day(from!)}` })),
     ],
     checked_at: alerts.checked_at ?? vehicles.checked_at,
     sources: ["RIDEKC_ALERTS", "RIDEKC_VEHICLES"],

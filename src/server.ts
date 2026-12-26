@@ -1,6 +1,6 @@
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { latentsByName, latestCollation, latestLatents, latestSnapshot, snapshotById, Snapshot } from "./store";
-import { knownSourceNames, registry } from "./sources/registry";
+import { publicSourceNames, registry } from "./sources/registry";
 import { renderSourcesHtml } from "./sources_page";
 import { SOURCE_POLICIES } from "./source_policy";
 import { FeedReading } from "./around";
@@ -24,7 +24,7 @@ function wantsHtml(req: IncomingMessage): boolean {
 }
 
 function endpointIndex() {
-  const snapshotRoutes = knownSourceNames().map((s) => `/snapshots/${s}`);
+  const snapshotRoutes = publicSourceNames().map((s) => `/snapshots/${s}`);
   return {
     endpoints: ["/healthz", "/sources", "/field/current", ...snapshotRoutes, "/collations/latest", "/latents/latest", "/latents?name="],
   };
@@ -96,7 +96,7 @@ function handle(req: IncomingMessage, res: ServerResponse) {
   const snapMatch = url.pathname.match(/^\/snapshots\/([A-Z0-9_]+)$/);
   if (snapMatch) {
     const source = snapMatch[1];
-    if (!knownSourceNames().includes(source)) return json(res, 404, { error: "unknown_source" });
+    if (!publicSourceNames().includes(source)) return json(res, 404, { error: "unknown_source" });
     const snap = latestSnapshot(source);
     return snap ? json(res, 200, snap) : json(res, 404, { error: "no_snapshot" });
   }

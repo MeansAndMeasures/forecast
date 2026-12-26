@@ -36,6 +36,7 @@ src/
   road_words.ts        road names and work descriptions as signs put them
   around.ts            plain-language "Around the metro" cards from the context sources
   credits.ts           credit for every feed and dataset, worded as its terms ask: the one list
+  pages/layers.ts      what each map layer holds and where; pages/map.tsx lists it, web/src/canvas.tsx draws it
   sources_page.ts      older /sources HTML, served only when web/ isn't built
   public/              what the pages read: contract, wording, times, assemble() (GET /public/current)
   pages/               the site, as Preact components drawn from data alone; PAGES in shell.tsx is the site map. Feed status, station details and gauges go on /data only; the other pages use each card's `plain` line
@@ -58,7 +59,7 @@ src/
     context.ts         context sources: when to ask again, stored answers for pages
     pages.ts           draws each public page from current readings into web-dist/index.html
     index.ts           Worker entry: fetch() + scheduled() cron
-web/                   the browser's half: styles, fonts, and the script that takes over the drawn page
+web/                   the browser's half: styles, fonts, and the script that takes over the drawn page. basemap.tar is every street in the metro as vector tiles; the build unpacks it to web-dist/tiles
 migrations/
   0001_init.sql        snapshots + collations tables
   0002_latents.sql     latents table
@@ -67,6 +68,7 @@ migrations/
   0005_source_runs.sql last outcome per source (ok/empty/disabled/error), served at /sources/status
   0006_source_run_times.sql  source_run_times: last_success_at and last_observed_at per source
 scripts/
+  basemap/             makes web/basemap.tar: overture.py reads Overture Maps, tiles.mjs cuts the tiles (rerun when streets change)
   regenerate-places.mjs  OSM parks + NLCD canopy/impervious + HOLC grade (free, keyless)
   holc-canopy-audit.mjs  NEIGHBORHOOD canopy per HOLC polygon — where the redlining signal lives
   build-registry.mjs     merges the above into src/places.generated.json
@@ -90,6 +92,7 @@ test/
   around.test.ts       the metro cards' wording, missing feeds included
   credits.test.ts      every source credited once; the /sources page
   public.test.ts       the public field, from one real evening's records
+  map.test.ts          the map page: every reading placed, and the same list in words
   frontend.test.ts     the page's own script against a stand-in DOM
   source_health.test.ts  source health, coverage, policy coverage of every source
 wrangler.toml          Worker + D1 bindings + 5-min cron + meansandmeasures.com route

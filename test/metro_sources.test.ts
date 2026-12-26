@@ -10,7 +10,7 @@ import { clearGridCellCache, nwsForecastSource, parseValidTime } from "../src/so
 import { alertWhat, nwsAlertsSource } from "../src/sources/nws_alerts";
 import { rideKcAlertsSource, rideKcVehiclesSource } from "../src/sources/ridekc";
 import { centralTimeMs } from "../src/temporal";
-import { kdotRoadsSource, modotRoadsSource } from "../src/sources/road_events";
+import { decodeRoadEvents, kdotRoadsSource, modotRoadsSource } from "../src/sources/road_events";
 import { SOURCE_POLICIES, latestStatedObservation, stampsFor } from "../src/source_policy";
 import { SourceContext } from "../src/sources/types";
 import { ER, KDOT, MODOT, NOW, metroRoutes, stubFeeds } from "./helpers/metro_feeds";
@@ -148,6 +148,13 @@ test("road events keep the metro's own, on both sides of the line", async () => 
   assert.deepEqual(mo[0].ends, [[-94.55, 39.05], [-94.552, 39.07]]);
   const ks = await kdotRoadsSource.fetch(ctx());
   assert.deepEqual(ks.map((e) => e.id), ["CARS5-8590", "CARS5-1"]);
+});
+
+test("a road keeps its shape for the map in as few points as show it", () => {
+  const bend = [[-94.6, 39.1], [-94.59, 39.10001], [-94.58, 39.1], [-94.58, 39.11], [-94.58001, 39.12]];
+  const [e] = decodeRoadEvents("MoDOT road events", { features: [{ ...MODOT.features[0], geometry: { type: "LineString", coordinates: bend } }] }, NOW);
+  assert.deepEqual(e.ends, [bend[0], bend[4]]);
+  assert.deepEqual(e.path, [[-94.6, 39.1], [-94.58, 39.1], [-94.58001, 39.12]]);
 });
 
 test("a statewide road file with nothing in it is an error, a quiet metro is not", async () => {

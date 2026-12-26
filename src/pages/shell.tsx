@@ -18,6 +18,7 @@ export const PAGES: PageDef[] = [
   { path: "/air", name: "Air and health", title: "Kansas City air and health", parts: [["Air quality", "quality", (f) => f.air.length > 0], ["Fires", "fires", (f) => isOn(f, "FIRMS") && f.fires !== null], ["Flu, COVID and RSV", "er", card("er_visits")]] },
   { path: "/roads", name: "Roads", title: "Kansas City roads", parts: [["Road closures", "roads", card("roads")], ["Buses", "buses", card("buses")]] },
   { path: "/parks", name: "Parks", title: "Kansas City parks", parts: [["All parks", "all"], ["Shade by neighborhood", "shade"]] },
+  { path: "/map", name: "Map", title: "Kansas City map", parts: [["Weather", "weather", (f) => f.stations.length > 0], ["Air quality", "air", (f) => f.air.length > 0], ["Creeks and rivers", "creeks", card("creeks")], ["Road closures", "closures", (f) => f.around.some((c) => c.topic === "roads" && c.items.length > 0)], ["Parks", "parks"]] },
   { path: "/data", name: "Data", title: "Forecast data", back: true, parts: [["Feeds", "feeds"], ["Weather stations", "station-readings", (f) => f.stations.length > 0], ["Air monitors", "monitors", (f) => f.air.length > 0], ["Creek gauges", "gauges", card("creeks")], ["Signals", "signals"], ["API", "api"]] },
   { path: "/sources", name: "Sources", title: "Forecast sources", back: true, parts: [] },
 ];
@@ -90,7 +91,7 @@ export function Shell({ path, field, children }: { path: string; field: PublicFi
           <a href="/">Forecast</a>
         </div>
         <nav class="pages ui" aria-label="Main">
-          {pages.filter((p) => !p.back).map((p) => <a key={p.path} href={p.path} aria-current={p.path === path ? "page" : undefined}>{p.name}</a>)}
+          {pages.filter((p) => !p.back && (p.path !== "/map" || path === "/map")).map((p) => <a key={p.path} href={p.path} aria-current={p.path === path ? "page" : undefined}>{p.name}</a>)}
         </nav>
       </header>
       <main id="main">{children}</main>

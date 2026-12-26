@@ -1,10 +1,14 @@
 /** What a page is drawn from. The Worker and the browser draw the same pages from the same shape. */
+import type { ComponentType } from "preact";
 import type { PublicField } from "../public/contract";
+import type { Layer } from "./layers";
 
 export type Tier = "packed" | "busy" | "moderate" | "quiet";
 export type Park = {
   id: string;
   name: string;
+  lat?: number;
+  lon?: number;
   tier: Tier | null;
   crowding: number | null;
   canopy_index?: number | null;
@@ -21,6 +25,8 @@ export type PageProps = PageData & {
   path: string;
   /** The page's script is running, so controls that need it can show. */
   live?: boolean;
+  /** The drawn map, which only a browser can make (web/src/canvas.tsx). */
+  Canvas?: ComponentType<{ layer: Layer; spot: string | null; onPick: (spot: string | null) => void }>;
 };
 
 const TZ = "America/Chicago";

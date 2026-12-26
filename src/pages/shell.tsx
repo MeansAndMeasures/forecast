@@ -91,7 +91,7 @@ export function Shell({ path, field, children }: { path: string; field: PublicFi
           <a href="/">Forecast</a>
         </div>
         <nav class="pages ui" aria-label="Main">
-          {pages.filter((p) => !p.back && (p.path !== "/map" || path === "/map")).map((p) => <a key={p.path} href={p.path} aria-current={p.path === path ? "page" : undefined}>{p.name}</a>)}
+          {pages.filter((p) => !p.back).map((p) => <a key={p.path} href={p.path} aria-current={p.path === path ? "page" : undefined}>{p.name}</a>)}
         </nav>
       </header>
       <main id="main">{children}</main>

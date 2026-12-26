@@ -132,7 +132,6 @@ tbody th, td { border-top: 1px solid var(--hair); padding: 8px 20px 8px 0; verti
 .sitemap a { display: inline-block; padding: 3px 0; }
 
 /* The map page: buttons and a list beside a map that fills the window. */
-@font-face { font-family: "Spectral Semibold"; src: url("/fonts/spectral-semibold.woff2") format("woff2"); font-weight: 600; font-display: swap; }
 .atlas { display: grid; grid-template: auto minmax(0, 1fr) / 380px minmax(0, 1fr); height: calc(100vh - 63px); height: calc(100dvh - 63px); min-height: 540px; border-top: 1px solid var(--hair); }
 .bar { padding: 16px 20px 0; border-bottom: 1px solid var(--hair); }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 6px; }
@@ -154,6 +153,11 @@ tbody th, td { border-top: 1px solid var(--hair); padding: 8px 20px 8px 0; verti
 .spots button:hover { background: var(--water); }
 .spots button[aria-current] { background: var(--water); box-shadow: inset 4px 0 var(--gold); }
 .spots button:focus-visible { outline-offset: -3px; }
+/* A browser that can't draw the map gets the list across the page. */
+.flat { display: block; height: auto; min-height: 0; }
+.flat .canvas { display: none; }
+.flat .bar, .flat .spots { padding-inline: calc(var(--gutter) - 20px); }
+.flat .spots ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
 .canvas .maplibregl-popup-content { padding: 10px 14px; border-radius: 0; box-shadow: 0 1px 6px rgba(22, 36, 61, 0.35); font: 500 0.9375rem / 1.4 var(--display); color: var(--text); }
 .canvas .maplibregl-popup-content strong { font-size: 1.0625rem; }
 .canvas .maplibregl-ctrl-attrib { font: 400 0.75rem / 1.5 var(--ui); }
@@ -178,3 +182,7 @@ tbody th, td { border-top: 1px solid var(--hair); padding: 8px 20px 8px 0; verti
   .lead.mapped { display: flex; flex-direction: column; align-items: stretch; }
 }
 @media print { .pages, .skip, .map { display: none; } .lead { color: inherit; background: none; } }
+@media (scripting: none) {
+  .atlas { display: block; height: auto; }
+  .canvas { display: none; }
+}

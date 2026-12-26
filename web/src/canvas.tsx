@@ -10,7 +10,7 @@ setWorkerUrl(workerUrl);
 
 // Tiles are files the build unpacked, already gzipped (web/vite.config.mjs).
 addProtocol("tiles", async ({ url }, abort) => {
-  const res = await fetch(url.replace("tiles:/", ""), { signal: abort.signal });
+  const res = await fetch(url.slice("tiles://".length), { signal: abort.signal });
   if (res.status === 404) return { data: new ArrayBuffer(0) };
   if (!res.ok) throw new Error(`${url} ${res.status}`);
   return { data: await new Response(res.body!.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer() };
@@ -64,7 +64,8 @@ const BASE: LayerSpecification[] = [
   words("lake-name", "water", { minzoom: 11 }, 12, "#1f6a94"),
   words("green-name", "green", { minzoom: 12 }, 12, "#37663a"),
   words("road-sign", "roads", { minzoom: 8, filter: ["all", ["has", "ref"], kind("major", "main", "mid")], layout: { "text-field": ["get", "ref"], "symbol-placement": "line", "symbol-spacing": 340, "text-rotation-alignment": "viewport", "text-size": 11.5 } }, 11.5, "#6b4e00"),
-  ...[0, 1, 2, 3].map((rank) => words(`town-${rank}`, "towns", { minzoom: [0, 8.5, 9.8, 11][rank], maxzoom: 14, filter: ["==", ["get", "rank"], rank] }, by([8, [16, 14, 13, 12][rank]], [12, [20, 17, 15, 14][rank]]), INK, CAPS)),
+  // The last layer is placed first, so big names win the room.
+  ...[3, 2, 1, 0].map((rank) => words(`town-${rank}`, "towns", { minzoom: [0, 8.5, 9.8, 11][rank], maxzoom: 14, filter: ["==", ["get", "rank"], rank] }, by([8, [16, 14, 13, 12][rank]], [12, [20, 17, 15, 14][rank]]), INK, CAPS)),
 ] as unknown as LayerSpecification[];
 
 const beside = { "text-variable-anchor": ["left", "right", "top", "bottom"], "text-justify": "auto", "text-optional": true };
@@ -81,7 +82,7 @@ const named = (id: string, kinds: string[], away: number): LayerSpecification =>
 const SPOTS: LayerSpecification[] = [
   { id: "shut-edge", type: "line", source: "lines", layout: { "line-cap": "round" }, paint: { "line-color": "#ffffff", "line-width": by([8, 7], [13, 10], [16, 16]) } },
   { id: "shut", type: "line", source: "lines", layout: { "line-cap": "round" }, paint: { "line-color": WARN, "line-width": by([8, 4], [13, 6], [16, 11]) } },
-  dot("park", "park", 7, "#2f7a3e"),
+  dot("park", "park", by([9, 4], [11, 7], [14, 9]), "#2f7a3e"),
   dot("creek", "creek", 7, BLUE),
   dot("high", "high", 9, GOLD),
   dot("flood", "flood", 11, WARN),
@@ -99,13 +100,16 @@ const SPOTS: LayerSpecification[] = [
     "text-field": ["format", ["get", "value"], { "text-font": ["literal", BIG], "font-scale": 1.85 }, "\n", {}, ["get", "name"], {}],
     "text-font": UI, "text-size": 13.5, "text-line-height": 1.05, "text-radial-offset": 1.35, "text-max-width": 9, ...beside }, paint: label },
   named("monitor-name", ["monitor"], 1.4),
-  named("spot-name", ["park", "creek", "high", "flood", "fire"], 0.8),
+  { ...named("park-name", ["park"], 0.8), minzoom: 10.5 },
+  named("spot-name", ["creek", "high", "flood", "fire"], 0.8),
   named("closure-name", ["closure"], 1.1),
 ] as unknown as LayerSpecification[];
-const PRESSABLE = ["park", "creek", "high", "flood", "fire", "station", "monitor", "closure", "shut", "station-words", "monitor-name", "spot-name", "closure-name"];
+const PRESSABLE = ["park", "creek", "high", "flood", "fire", "station", "monitor", "closure", "shut", "station-words", "monitor-name", "park-name", "spot-name", "closure-name"];
 
+const font = (file: string) => `${location.origin}/fonts/${file}.woff2`;
 const style: StyleSpecification = {
   version: 8,
+  "font-faces": { [UI[0]]: font("metrophobic"), [BIG[0]]: font("spectral-semibold"), [CAPS[0]]: font("spectralsc-regular") },
   sources: {
     base: { type: "vector", tiles: [`tiles://${location.origin}/tiles/{z}/{x}/{y}.bin`], minzoom: 6, maxzoom: 12, bounds: [-95.45, 38.25, -93.3, 39.9], attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>' },
     spots: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
@@ -157,7 +161,7 @@ function card(s: Spot): HTMLElement {
   return box;
 }
 
-export const Canvas: NonNullable<PageProps["Canvas"]> = ({ layer, spot, onPick }) => {
+export const Canvas: NonNullable<PageProps["Canvas"]> = ({ layer, spot, onPick, onFail }) => {
   const box = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<Drawn | null>(null);
   const press = useRef(onPick);
@@ -171,7 +175,7 @@ export const Canvas: NonNullable<PageProps["Canvas"]> = ({ layer, spot, onPick }
         dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: { compact: false },
       });
     } catch {
-      return; // No WebGL: the list says it all.
+      return onFail(); // No WebGL: the page is its list.
     }
     drawn.touchZoomRotate.disableRotation();
     drawn.addControl(new NavigationControl({ showCompass: false }), "top-right");

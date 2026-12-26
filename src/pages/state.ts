@@ -26,7 +26,7 @@ export type PageProps = PageData & {
   /** The page's script is running, so controls that need it can show. */
   live?: boolean;
   /** The drawn map, which only a browser can make (web/src/canvas.tsx). */
-  Canvas?: ComponentType<{ layer: Layer; spot: string | null; onPick: (spot: string | null) => void }>;
+  Canvas?: ComponentType<{ layer: Layer; spot: string | null; onPick: (spot: string | null) => void; onFail: () => void }>;
 };
 
 const TZ = "America/Chicago";

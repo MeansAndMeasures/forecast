@@ -168,6 +168,25 @@ export function readAirNow(raw: unknown): AirNowReading | undefined {
   return reading;
 }
 
+/**
+ * The metro's monitors by EPA site ID: AirNow's answers give no position, and
+ * some of its site names are only an agency's shorthand. Positions come from
+ * the Missouri DNR site pages and the KDHE 2022 network plan (the DNR's page
+ * for Liberty prints 92 where the longitude is 94).
+ */
+const MONITORS: Record<string, { name: string; at: [lon: number, lat: number] }> = {
+  "290950034": { name: "Troost", at: [-94.57056, 39.10472] },
+  "290950018": { name: "Front Street", at: [-94.53128, 39.13198] },
+  "290470005": { name: "Liberty", at: [-94.37678, 39.30314] },
+  "290370003": { name: "Richards-Gebaur South", at: [-94.57983, 38.75961] },
+  "200910010": { name: "Heritage Park", at: [-94.74642, 38.83858] },
+  "201030003": { name: "Leavenworth", at: [-94.95102, 39.32739] },
+  "202090021": { name: "Kansas City, KS", at: [-94.63561, 39.11722] },
+};
+
+/** The monitor a stored row came from, when it is one of the metro's. */
+export const monitorOf = (row: unknown) => MONITORS[String((row as { siteID?: unknown }).siteID ?? "")];
+
 /** Readings from a snapshot's rows, skipping rows without a value. */
 export function airnowReadings(rows: unknown[]): AirNowReading[] {
   return rows.map(readAirNow).filter((r): r is AirNowReading => r !== undefined);

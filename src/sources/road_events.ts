@@ -5,7 +5,8 @@
  * They are two sources, not one, so a state whose feed is down reads as
  * missing instead of as a state with no closures. Both files cover a whole
  * state; events outside the metro counties are dropped before validation. The path of
- * each road segment is reduced to its two end points; nothing else is changed.
+ * each road segment is thinned to points that bend it by 15 yards or more;
+ * nothing else is changed.
  */
 import { z } from "zod";
 import { inMetro, inMetroCounty } from "../metro";
@@ -27,6 +28,8 @@ export const RoadEventSchema = z.object({
   event_status: text,
   /** First and last point of the segment, `[lon, lat]`. */
   ends: z.array(z.tuple([z.number(), z.number()])),
+  /** The segment itself, thinned. Snapshots before 2026-12-26 have only its ends. */
+  path: z.array(z.tuple([z.number(), z.number()])).optional(),
 });
 export type RoadEvent = z.infer<typeof RoadEventSchema>;
 
@@ -47,6 +50,20 @@ function positions(geometry: unknown): Position[] {
   walk((geometry as { coordinates?: unknown } | null)?.coordinates);
   return out;
 }
+
+/** The path without the points that hardly bend it (Douglas-Peucker). */
+function thin(path: Position[], degrees = 0.00015): Position[] {
+  if (path.length < 3) return path;
+  const [a, b] = [path[0], path[path.length - 1]];
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const length = Math.hypot(dx, dy);
+  const off = (p: Position) => (length ? Math.abs(dy * (p[0] - a[0]) - dx * (p[1] - a[1])) / length : Math.hypot(p[0] - a[0], p[1] - a[1]));
+  let far = 0;
+  for (let i = 1; i < path.length - 1; i++) if (off(path[i]) > (far ? off(path[far]) : degrees)) far = i;
+  return far ? [...thin(path.slice(0, far + 1), degrees).slice(0, -1), ...thin(path.slice(far), degrees)] : [a, b];
+}
+/** Five decimals is about a yard. */
+const rounded = (path: Position[]) => path.map(([lon, lat]): Position => [Math.round(lon * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5]);
 
 const UPCOMING_MS = 7 * 24 * HOUR;
 
@@ -76,6 +93,7 @@ export function decodeRoadEvents(name: string, raw: unknown, now: number): RoadE
       vehicle_impact: p.vehicle_impact,
       event_status: p.event_status,
       ends: path.length > 1 ? [path[0], path[path.length - 1]] : path,
+      ...(path.length > 2 ? { path: rounded(thin(path)) } : {}),
     });
   }
   return parseOrThrow(name, z.array(RoadEventSchema), rows);

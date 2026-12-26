@@ -7,7 +7,8 @@
  */
 import { buildAround, dayAhead, DayAhead, FeedReading } from "../around";
 import { METRO_COUNTIES, countiesInGeocode, countiesPhrase, countyLabel, inMetro, milesBetween } from "../metro";
-import { airnowReadings } from "../sources/airnow";
+import { airnowReadings, monitorOf } from "../sources/airnow";
+import type { FirmsObservation } from "../sources/firms";
 import { gustKt, visibilitySm } from "../sources/metar";
 import { NwsAlertSchema } from "../sources/nws_alerts";
 import { NwsForecast, parseValidTime } from "../sources/nws_forecast";
@@ -55,6 +56,7 @@ export function assemblePublicField(input: AssembleInput): PublicField {
   const coverage = sources.map((s) => coverageOf(s, health.get(s)!));
   const alertHealth = health.get("NWS_ALERTS");
   const fires = records("FIRMS");
+  const burning = (fires?.data ?? []).filter((r) => assessRecord("FIRMS", r, fires!.fetched_at, now).usable_now) as FirmsObservation[];
   return {
     contract: 1,
     generated_at: now,
@@ -66,8 +68,9 @@ export function assemblePublicField(input: AssembleInput): PublicField {
     air,
     forecast: covered ? readForecast(feeds.NWS_FORECAST, place, alerts, now, evidence) : null,
     fires: health.has("FIRMS")
-      ? occurrenceCount(health.get("FIRMS")!, (fires?.data ?? []).filter((r) => assessRecord("FIRMS", r, fires!.fetched_at, now).usable_now).length)
+      ? occurrenceCount(health.get("FIRMS")!, burning.length)
       : null,
+    fires_at: burning.map((f) => [f.longitude, f.latitude]),
     around: covered ? buildAround(feeds, now).filter((c) => c.sources.some((s) => coverage.some((x) => x.source === s && x.state !== "off"))) : [],
     coverage,
     evidence,
@@ -177,11 +180,12 @@ function readAir(batch: StoredBatch | null, now: number, evidence: Refs): AirRea
     const reading = airnowReadings([row])[0];
     if (!reading) continue;
     const observed = stampsFor("AIRNOW", row, batch.fetched_at).observed_at!;
-    const site = reading.site ?? reading.area;
+    const monitor = monitorOf(row);
+    const site = monitor?.name ?? reading.site ?? reading.area;
     const pollutant = POLLUTANTS[reading.parameter] ?? (reading.parameter || "Air quality");
     const ref = `AIRNOW:${reading.parameter || "AQI"}:${site}:${observed / 1000}`;
     evidence[ref] = { source: "AIRNOW", name: `${pollutant}, ${site}`, observed_at: observed, retrieved_at: batch.fetched_at, href: "/snapshots/AIRNOW" };
-    out.push({ pollutant, aqi: reading.aqi, category: aqiCategory(reading.aqi), site, observed_at: observed, evidence: ref });
+    out.push({ pollutant, aqi: reading.aqi, category: aqiCategory(reading.aqi), site, at: monitor?.at ?? null, observed_at: observed, evidence: ref });
   }
   return out.sort((a, b) => b.aqi - a.aqi);
 }
@@ -235,6 +239,7 @@ function readAlerts(batch: StoredBatch | null, now: number, evidence: Refs): Ale
       instructions: a.instruction ? paragraphs(a.instruction) : null,
       issuer: a.senderName ?? "National Weather Service",
       area: counties.length ? countiesPhrase(counties) : (a.areaDesc?.replace(/;/g, ",") ?? null),
+      counties: counties.map((c) => c.fips),
       evidence: ref,
     });
   }

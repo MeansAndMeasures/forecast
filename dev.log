@@ -1,0 +1,45 @@
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+
+ ⛅️ wrangler 4.114.0 (update available 4.177.0)
+───────────────────────────────────────────────
+Your Worker has access to the following bindings:
+Binding                                             Resource                  Mode
+env.DB (forecast)                                   D1 Database               local
+env.ASSETS                                          Assets                    local
+env.USER_LAT ("39.0997")                            Environment Variable      local
+env.USER_LON ("-94.5786")                           Environment Variable      local
+env.RADIUS_MILES ("30")                             Environment Variable      local
+env.COLLATION_MAX_AGE_MS ("3600000")                Environment Variable      local
+env.EVENTS_TIMEZONE ("America/Chicago")             Environment Variable      local
+env.EVENTS_LOOKAHEAD_HOURS ("24")                   Environment Variable      local
+env.NEXRAD_STATIONS ("KEAX")                        Environment Variable      local
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mScheduled Workers are not automatically triggered during local development.[0m
+
+  To manually trigger a scheduled event, run:
+    curl "http://localhost:8799/cdn-cgi/handler/scheduled"
+  For more details, see [4mhttps://developers.cloudflare.com/workers/configuration/cron-triggers/#test-cron-triggers-locally[0m
+
+
+Wrangler detected this dev session is running in an AI agent.
+The Local Explorer API is available at http://localhost:8799/cdn-cgi/explorer/api
+Useful routes:
+  GET http://localhost:8799/cdn-cgi/explorer/api - OpenAPI schema
+  GET http://localhost:8799/cdn-cgi/explorer/api/d1/database - D1 databases
+  GET http://localhost:8799/cdn-cgi/explorer/api/local/workers - local Workers and bindings
+  GET http://localhost:8799/cdn-cgi/explorer/api/r2/buckets - R2 buckets
+  GET http://localhost:8799/cdn-cgi/explorer/api/storage/kv/namespaces - KV namespaces
+  GET http://localhost:8799/cdn-cgi/explorer/api/workers/durable_objects/namespaces - Durable Object namespaces
+  GET http://localhost:8799/cdn-cgi/explorer/api/workflows - Workflows
+⎔ Starting local server...
+[wrangler:info] ✨ Parsed 2 valid header rules.
+[wrangler:info] Ready on http://localhost:8799
+[wrangler:info] GET /robots.txt 200 OK (307ms)
+[wrangler:info] GET /assets/nope.css 404 Not Found (4ms)
+[wrangler:info] GET /assets/canvas-BvU2wwtt.js 200 OK (4ms)
+[wrangler:info] GET /tiles/8/60/98.bin 200 OK (3ms)
+public field: D1_ERROR: no such table: snapshots: SQLITE_ERROR
+parks: D1_ERROR: no such table: place_signals: SQLITE_ERROR
+[wrangler:info] GET /map 200 OK (17ms)

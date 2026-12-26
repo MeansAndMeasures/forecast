@@ -81,11 +81,14 @@ test("buses: only alerts in effect count, upcoming ones say when they start", ()
   ]);
 });
 
+const said = ({ name, text }: { name: string; text: string }) => ({ name, text });
+
 test("roads: both directions are one closure, and each state is counted", () => {
   const c = card("roads");
   assert.equal(c.summary, "Closed or detoured: 1 road in Missouri and 1 in Kansas. 2 other work zones.");
-  assert.deepEqual(c.items[0], { name: "Benton Blvd, MO", text: "Northbound and southbound closed, through Jun 6, 2027. Bridge replacement." });
-  assert.deepEqual(c.items[1], { name: "US 69, KS", text: "Closed, through Oct 1, 2027." });
+  assert.deepEqual(said(c.items[0]), { name: "Benton Blvd, MO", text: "Northbound and southbound closed, through Jun 6, 2027. Bridge replacement." });
+  assert.deepEqual(said(c.items[1]), { name: "US 69, KS", text: "Closed, through Oct 1, 2027." });
+  assert.equal(c.items[0].lines!.length, 2, "one line on the map for each direction");
   assert.equal(c.items.length, 2, "a detour on a road the feed never names has no row");
 });
 
@@ -118,7 +121,7 @@ test("roads: a Kansas detour takes its road from the event it belongs to, and a 
     start_date: "2026-08-19T00:00:00Z", end_date: "2030-08-19T10:45:30.520694Z", ends: [[-94.85, 38.95]],
   });
   const data = [event("CARS5-9124-D1", "detour", "", "northbound"), event("CARS5-9124-1", "work-zone", "KS 7", "northbound"), event("CARS5-9124-2", "work-zone", "KS 7", "southbound")];
-  assert.deepEqual(card("roads", { KDOT_ROADS: { data, checked_at: NOW } }).items.slice(1), [
+  assert.deepEqual(card("roads", { KDOT_ROADS: { data, checked_at: NOW } }).items.slice(1).map(said), [
     { name: "K-7, KS", text: "Northbound and southbound closed. Closed to thru traffic, major road construction." },
   ]);
 });

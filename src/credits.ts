@@ -16,6 +16,13 @@ export type Credit = {
 
 export const CREDITS: Credit[] = [
   {
+    what: "Map of streets, water and parks",
+    credit: "© OpenStreetMap contributors, Overture Maps Foundation",
+    url: "https://docs.overturemaps.org/attribution/",
+    license: { name: "Open Database License", url: "https://opendatacommons.org/licenses/odbl/" },
+    sources: [],
+  },
+  {
     what: "Weather forecast and alerts",
     credit: "NOAA National Weather Service",
     url: "https://www.weather.gov/",

@@ -1,4 +1,6 @@
-/assets/*
-  Cache-Control: public, max-age=31536000, immutable
+# No long caching of /assets or /tiles: these rules also cover a "not found",
+# and a file asked for while a new version rolls out would stay missing.
 /fonts/*
   Cache-Control: public, max-age=604800
+/tiles/*
+  Content-Type: application/octet-stream

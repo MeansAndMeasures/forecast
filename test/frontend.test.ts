@@ -47,7 +47,7 @@ test("the metro section stays hidden outside the metro", async () => {
   assert.equal(el("around").hidden, true);
 });
 
-test("each AirNow reading says Preliminary, and nothing else does", async () => {
+test("Preliminary is said once, under the readings, when AirNow has one", async () => {
   const observations = [
     { source: "AIRNOW", title: "PM2.5 at Troost", summary: "AQI 13 (Good)." },
     { source: "AIRNOW", title: "PM10 at Front Street", summary: "AQI 31 (Good)." },
@@ -59,15 +59,11 @@ test("each AirNow reading says Preliminary, and nothing else does", async () => 
   const mark = '<em class="preliminary">Preliminary</em>';
   const marks = (id: string) => el(id).innerHTML.split(mark).length - 1;
 
-  const rows = el("observed-body").innerHTML.split("<tr>");
-  assert.ok(rows.find((r: string) => /Troost/.test(r)).includes(`AQI 13 (Good). ${mark}`));
-  assert.ok(!rows.find((r: string) => /KMKC/.test(r)).includes(mark));
-  assert.equal(marks("observed-body"), 2);
+  assert.match(el("observed-body").innerHTML, /AQI 13 \(Good\)\.<\/td>/);
+  assert.equal(marks("observed-body"), 1);
   assert.equal(marks("latents-body"), 0);
   assert.doesNotMatch(el("summary").textContent, /Preliminary/);
 
-  // The raw panel prints the field and its parts, so each reading appears twice in both shapes.
-  const raw = el("raw-json").innerHTML;
-  assert.equal(marks("raw-json"), 8);
-  assert.ok(raw.includes(`&quot;nowcastAQI&quot;: 13 ${mark}`) && !raw.includes("<b>"));
+  assert.equal(marks("raw-json"), 0);
+  assert.ok(!el("raw-json").innerHTML.includes("<b>"));
 });

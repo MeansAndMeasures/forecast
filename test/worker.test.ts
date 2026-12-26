@@ -551,7 +551,7 @@ test("every site map link lands on a section that page draws", async () => {
     if (path !== "/data" && path !== "/sources") assert.doesNotMatch(body.replace(/<script id="first"[\s\S]*/, "").replace(/<footer[\s\S]*/, ""), /No reading|\bgauges?\b|\bfeeds?\b|\bsignals?\b|href="\/(data|sources)"/i, path);
     const marks = (body.replace(/<script id="first"[\s\S]*/, "").match(/Preliminary/g) ?? []).length;
     assert.equal(/OpenStreetMap|EPA AirNow/.test(body.replace(/<script id="first"[\s\S]*/, "")), path === "/sources", `${path}: credits stay on the sources page`);
-    assert.equal(marks > 0, ["/", "/air", "/data"].includes(path), `${path}: the mark goes with an air reading only`);
+    assert.equal(marks, path === "/data" ? 1 : 0, `${path}: Preliminary is said once, on the data page`);
   }
 });
 

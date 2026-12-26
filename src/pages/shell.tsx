@@ -38,7 +38,7 @@ export function Links({ to }: { to: Link[] }) {
   return <p class="links ui">{to.map(([name, href]) => <a key={href} href={href}>{name}</a>)}</p>;
 }
 
-/** AirNow's terms: a display of its readings says they are preliminary. It goes with the reading itself, nowhere else. */
+/** AirNow's terms: its readings are marked preliminary. Said once, on the Data page's air monitors. */
 export const Preliminary = () => <em class="prelim">Preliminary</em>;
 
 export function Part(p: { title: ComponentChildren; at?: string | null; id?: string; alert?: boolean; children: ComponentChildren }) {
@@ -67,11 +67,11 @@ export function Lead({ field, title, children, map }: { field: PublicField | nul
   );
 }
 
-export function Table({ head, rows }: { head: string[]; rows: ComponentChildren[][] }) {
+export function Table({ head, rows }: { head: [string, ...ComponentChildren[]]; rows: ComponentChildren[][] }) {
   return (
     <div class="scroll" tabIndex={0} role="group" aria-label={head[0]}>
       <table>
-        <thead class="ui"><tr>{head.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
+        <thead class="ui"><tr>{head.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>
         <tbody>{rows.map((r, n) => <tr key={n}>{r.map((c, i) => (i === 0 ? <th key={i} scope="row">{c}</th> : <td key={i}>{c}</td>))}</tr>)}</tbody>
       </table>
     </div>

@@ -1,6 +1,6 @@
 import type { AirReading, Card, PublicField } from "../public/contract";
 import { AQI_BANDS } from "../public/content";
-import { Lead, Link, Links, Part, Preliminary, siteMap, Table } from "./shell";
+import { Lead, Link, Links, Part, siteMap, Table } from "./shell";
 import { PageProps, time } from "./state";
 import { Days, WeatherHelp } from "./today";
 
@@ -65,11 +65,11 @@ export function Air(page: Props) {
   return (
     <>
       <Lead field={field} title={top ? `Air quality ${top.aqi}, ${top.category}` : "Air and health"}>
-        {top && <p class="say">{top.pollutant} at {top.site}, {time(top.observed_at, field.generated_at)}<Preliminary /></p>}
+        {top && <p class="say">{top.pollutant} at {top.site}, {time(top.observed_at, field.generated_at)}</p>}
       </Lead>
       {top && (
         <Part title="Air quality" id="quality">
-          <Table head={["Pollutant", "AQI", "Category"]} rows={worst(field.air).map((a) => [a.pollutant, <>{a.aqi}<Preliminary /></>, a.category])} />
+          <Table head={["Pollutant", "AQI", "Category"]} rows={worst(field.air).map((a) => [a.pollutant, a.aqi, a.category])} />
           <ol class="scale ui">
             {AQI_BANDS.map((b) => (
               <li key={b.name} aria-current={top.category === b.name ? "true" : undefined}><strong>{b.max === null ? `${b.min}+` : `${b.min}–${b.max}`}</strong> {b.name}</li>

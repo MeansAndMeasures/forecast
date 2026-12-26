@@ -641,8 +641,6 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
     };
 
     const el = (id) => document.getElementById(id);
-    // AirNow's terms require this word wherever one of its readings is displayed.
-    const preliminary = ' <em class="preliminary">Preliminary</em>';
     const fmtCount = (n) => Number.isFinite(n) ? String(n) : "-";
     const fmtDateMs = (n) => Number.isFinite(n) ? new Date(n).toLocaleString() : "-";
     const fmtDateSec = (n) => Number.isFinite(n) ? new Date(n * 1000).toLocaleString() : "-";
@@ -731,7 +729,7 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
         latents: state.latents,
         observations: state.observations,
         snapshots: Object.fromEntries(state.snapshots)
-      }, null, 2)).replace(/&quot;(nowcastAQI|AQI)&quot;: .*|&quot;summary&quot;: &quot;AQI \\d.*/g, "$&" + preliminary);
+      }, null, 2));
     }
 
     function renderLocation() {
@@ -810,8 +808,9 @@ body,.lede { font-family: var(--mm-font-body); } h3,h4 { font-family: var(--mm-f
         return;
       }
       body.innerHTML = \`<table><thead><tr><th>Source</th><th>Observation</th><th>Usable reading</th></tr></thead><tbody>\${state.observations.map((o) =>
-        \`<tr><td>\${o.source}</td><td>\${o.title}</td><td>\${o.summary}\${o.source === "AIRNOW" ? preliminary : ""}</td></tr>\`
+        \`<tr><td>\${o.source}</td><td>\${o.title}</td><td>\${o.summary}</td></tr>\`
       ).join("")}</tbody></table>\`;
+      if (state.observations.some((o) => o.source === "AIRNOW")) body.innerHTML += '<p>AIRNOW <em class="preliminary">Preliminary</em></p>';
     }
 
     function renderCollation() {

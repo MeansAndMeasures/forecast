@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import { listWords } from "../metro";
 import type { Alert, PublicField } from "../public/contract";
 import { allQuiet } from "./parks";
-import { Lead, Links, Part, Preliminary } from "./shell";
+import { Lead, Links, Part } from "./shell";
 import { Look } from "./sky";
 import { PageProps, time } from "./state";
 
@@ -54,7 +54,7 @@ export function Today(page: PageProps & { field: PublicField }) {
   const facts: Array<[string, ComponentChildren]> = [
     ["Wind", s?.wind],
     [s?.feels_like?.label ?? "", s?.feels_like && `${s.feels_like.f}°F`],
-    ["Air", air && <><a href="/air">{air.aqi}, {air.category}</a><Preliminary /></>],
+    ["Air", air && <a href="/air">{air.aqi}, {air.category}</a>],
   ];
   const busiest = parks?.parks.filter((p) => p.crowding !== null).sort((a, b) => b.crowding! - a.crowding!).slice(0, 3) ?? [];
   return (

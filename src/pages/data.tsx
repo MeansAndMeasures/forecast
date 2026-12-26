@@ -40,7 +40,7 @@ export function Data({ field, latents, ...page }: PageProps) {
       )}
       {field && field.air.length > 0 && (
         <Part title="Air monitors" id="monitors">
-          <Table head={["Monitor", "Pollutant", "AQI", "Category", "Time"]} rows={field.air.map((a) => [a.site, a.pollutant, <>{a.aqi}<Preliminary /></>, a.category, time(a.observed_at, now)])} />
+          <Table head={["Monitor", "Pollutant", <>AQI<Preliminary /></>, "Category", "Time"]} rows={field.air.map((a) => [a.site, a.pollutant, a.aqi, a.category, time(a.observed_at, now)])} />
         </Part>
       )}
       {creeks && (

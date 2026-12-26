@@ -12,8 +12,6 @@
 import { z } from "zod";
 
 const when = z.number().nullable();
-/** `[lon, lat]`, the order maps take. */
-const spot = z.tuple([z.number(), z.number()]);
 
 export const EvidenceSchema = z.object({
   source: z.string(),
@@ -40,8 +38,6 @@ export const AlertSchema = z.object({
   instructions: z.string().nullable(),
   issuer: z.string(),
   area: z.string().nullable(),
-  /** The metro counties it names, by FIPS code. */
-  counties: z.array(z.string()),
   evidence: z.string(),
 });
 
@@ -73,8 +69,6 @@ export const AirReadingSchema = z.object({
   aqi: z.number(),
   category: z.string(),
   site: z.string(),
-  /** Where the monitor stands; null for one that isn't on the list in src/sources/airnow.ts. */
-  at: spot.nullable(),
   observed_at: z.number(),
   evidence: z.string(),
 });
@@ -101,8 +95,7 @@ export const CardSchema = z.object({
   summary: z.string(),
   /** What the pages say; null when no feed stands behind the card, and then the pages leave it out. */
   plain: z.string().nullable(),
-  /** `at` places an item on the map; `lines` draw it there. */
-  items: z.array(z.object({ name: z.string(), text: z.string(), flag: z.boolean().optional(), at: spot.optional(), lines: z.array(z.array(spot)).optional() })),
+  items: z.array(z.object({ name: z.string(), text: z.string(), flag: z.boolean().optional() })),
   checked_at: when,
   sources: z.array(z.string()),
 });
@@ -141,7 +134,6 @@ export const PublicFieldSchema = z.object({
     .nullable(),
   /** Fires seen by satellite within the radius; null when the feed isn't answering. */
   fires: z.number().nullable(),
-  fires_at: z.array(spot),
   around: z.array(CardSchema),
   coverage: z.array(CoverageSchema),
   evidence: z.record(EvidenceSchema),

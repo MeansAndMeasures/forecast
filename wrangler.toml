@@ -16,7 +16,7 @@ migrations_dir = "migrations"
 directory = "web-dist"
 binding = "ASSETS"
 html_handling = "none"
-run_worker_first = ["/*", "!/assets/*", "!/fonts/*", "!/tiles/*", "!/means-measures-symbol.png"]
+run_worker_first = ["/*", "!/assets/*", "!/fonts/*", "!/means-measures-symbol.png"]
 
 [triggers]
 crons = ["*/5 * * * *"]

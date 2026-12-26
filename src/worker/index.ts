@@ -128,8 +128,6 @@ async function buildCrowdcastResponse(env: Env) {
     return {
       id: r.place_id,
       name: place?.name ?? r.place_id,
-      lat: place?.lat,
-      lon: place?.lon,
       holc_grade: place?.holc_grade,
       canopy_index: place?.canopy_index,
       neighborhood_canopy_index: place?.neighborhood_canopy_index,
@@ -429,7 +427,7 @@ async function pageData(env: Env, path: string): Promise<PageData> {
   };
   const [field, parks, latents] = await Promise.all([
     read("public field", true, () => publicField(env)),
-    read("parks", ["/", "/parks", "/map"].includes(path), () => buildCrowdcastResponse(env)),
+    read("parks", path === "/" || path === "/parks", () => buildCrowdcastResponse(env)),
     read("latents", path === "/data", () => latestLatents(env.DB)),
   ]);
   return { field, parks, latents };

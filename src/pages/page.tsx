@@ -3,7 +3,6 @@
  * finished; the browser's script then takes over the same markup.
  */
 import { Data } from "./data";
-import { MapPage } from "./map";
 import { Parks } from "./parks";
 import { Lead, Links, PAGES, Shell } from "./shell";
 import { Sources } from "./sources";
@@ -11,7 +10,7 @@ import type { PageProps } from "./state";
 import { Today } from "./today";
 import { Air, Roads, Weather } from "./topics";
 
-const VIEWS: Record<string, typeof Today> = { "/": Today, "/weather": Weather, "/air": Air, "/roads": Roads, "/map": MapPage };
+const VIEWS: Record<string, typeof Today> = { "/": Today, "/weather": Weather, "/air": Air, "/roads": Roads };
 
 function Body(page: PageProps) {
   if (page.path === "/data") return <Data {...page} />;

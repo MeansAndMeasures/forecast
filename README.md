@@ -12,7 +12,6 @@ Open the site. **Today** has the temperature, any weather alert, the next few da
 | [Air and health](https://forecast.meansandmeasures.com/air) | Air quality, fires, and flu, COVID and RSV in the ER |
 | [Roads](https://forecast.meansandmeasures.com/roads) | Closed and detoured roads in both states |
 | [Parks](https://forecast.meansandmeasures.com/parks) | How busy and how shady each park is |
-| [Map](https://forecast.meansandmeasures.com/map) | Weather, air, creeks, road closures and parks on a street map |
 | [Data](https://forecast.meansandmeasures.com/data) | Every feed, station, air monitor and creek gauge, with the raw records |
 | [Sources](https://forecast.meansandmeasures.com/sources) | Who the readings come from |
 

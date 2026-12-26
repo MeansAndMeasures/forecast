@@ -57,7 +57,7 @@ Enumerates available endpoints. The `snapshots/*` entries reflect the current so
 
 ## Pages
 
-A browser gets a finished page at `/`, `/weather`, `/air`, `/roads`, `/parks`, `/map`, `/data` and `/sources` (Worker only, after `npm run build`). `/crowdcast` redirects to `/parks` for browsers. A client that sends `Accept: application/json` gets JSON at `/`.
+A browser gets a finished page at `/`, `/weather`, `/air`, `/roads`, `/parks`, `/data` and `/sources` (Worker only, after `npm run build`). `/crowdcast` redirects to `/parks` for browsers. A client that sends `Accept: application/json` gets JSON at `/`.
 
 ## `GET /public/current`
 

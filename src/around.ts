@@ -19,10 +19,6 @@ import { SOURCE_POLICIES } from "./source_policy";
 /** One feed's latest answer. `data` is null when there is none to stand on. */
 export type FeedReading = { data: unknown[] | null; checked_at: number | null };
 
-type Spot = [lon: number, lat: number];
-/** One row. `at` places it on the map and `lines` draw it there. */
-export type AroundItem = { name: string; text: string; flag?: boolean; at?: Spot; lines?: Spot[][] };
-
 export type AroundCard = {
   topic: "weather" | "creeks" | "buses" | "roads" | "er_visits";
   title: string;
@@ -33,7 +29,7 @@ export type AroundCard = {
   /** The same news the way a person would say it; null when no feed stands behind it. */
   plain: string | null;
   /** `flag` marks the rows worth a look: a creek near or over its banks. */
-  items: AroundItem[];
+  items: { name: string; text: string; flag?: boolean }[];
   /** When the feed was last read, epoch ms. */
   checked_at: number | null;
   sources: string[];
@@ -223,7 +219,6 @@ function creeksCard(feed: FeedReading, now: number): AroundCard {
       const rising = ahead && ahead.at > now && (ahead.flood ?? 0) > (r.flood ?? 0);
       return {
         name: gaugeName(g.name),
-        at: [g.longitude, g.latitude] as Spot,
         ...((r.flood ?? 0) > 0 || rising ? { flag: true } : {}),
         text: [
           `${r.level} ${r.unit}`,
@@ -311,7 +306,7 @@ const eventGroup = (id: string) => id.match(/^(CARS\d*-\d+)/)?.[1] ?? id;
 const OPEN_ENDED = 3 * 365 * 24 * HOUR;
 
 /** One row per road and state: both directions of a closure are one closure to a driver. A road nobody named gets no row. */
-function closuresByRoad(events: RoadEvent[], all: RoadEvent[], state: string, now: number): AroundItem[] {
+function closuresByRoad(events: RoadEvent[], all: RoadEvent[], state: string, now: number): { name: string; text: string }[] {
   const named = new Map<string, string>();
   for (const e of all) {
     const name = roadName(e.road_names);
@@ -325,11 +320,10 @@ function closuresByRoad(events: RoadEvent[], all: RoadEvent[], state: string, no
   return [...roads.entries()].map(([name, rows]) => {
     const directions = [...new Set(rows.map((e) => e.direction ?? "").filter((d) => /bound$/.test(d)))];
     const shut = rows.some((e) => e.event_type !== "detour");
-    const drawn = shut ? rows.filter((e) => e.event_type !== "detour") : rows;
     const ends = rows.map((e) => Date.parse(e.end_date ?? "")).filter((t) => Number.isFinite(t) && t < now + OPEN_ENDED);
     const lead = [`${directions.length ? `${listWords(directions)} ` : ""}${shut ? "closed" : "detour"}`, ...(ends.length ? [`through ${dayAndYear(Math.max(...ends), now)}`] : [])];
     const detail = clip(rows.map((e) => workWords(e.description, e.road_names)).find(Boolean));
-    return { name: `${name}, ${state}`, text: `${sentence(lead.join(", "))}.${detail ? ` ${detail}` : ""}`, lines: drawn.map((e) => e.path ?? e.ends).filter((l) => l.length > 0) };
+    return { name: `${name}, ${state}`, text: `${sentence(lead.join(", "))}.${detail ? ` ${detail}` : ""}` };
   });
 }
 
